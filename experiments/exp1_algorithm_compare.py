@@ -164,6 +164,11 @@ def main():
             f.write(table + "\n")
         logger.info(f"Summary saved to {summary_file}")
 
+        # Generate charts
+        from src.utils.plot_results import generate_all_exp1_charts
+        summary_dict = {row["Tracker"]: row for row in summary_rows}
+        generate_all_exp1_charts(all_results, summary_dict, args.output_dir)
+
 
 if __name__ == "__main__":
     main()

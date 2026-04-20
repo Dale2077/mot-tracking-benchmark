@@ -150,6 +150,10 @@ def main():
             f.write(table + "\n")
         logger.info(f"Summary saved to {summary_file}")
 
+        # Generate charts
+        from src.utils.plot_results import generate_all_exp3_charts
+        generate_all_exp3_charts(all_results, args.output_dir)
+
 
 if __name__ == "__main__":
     main()

@@ -208,6 +208,10 @@ def main():
             f.write(tabulate(ablation_c_results, headers="keys", floatfmt=".1f", tablefmt="grid") + "\n\n")
     logger.info(f"Summary saved to {summary_file}")
 
+    # Generate charts
+    from src.utils.plot_results import generate_all_exp2_charts
+    generate_all_exp2_charts(ablation_a_results, ablation_b_results, ablation_c_results, args.output_dir)
+
 
 if __name__ == "__main__":
     main()

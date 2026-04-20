@@ -10,6 +10,7 @@
 - **ByteTrack**: 利用高/低分检测两阶段关联的高效跟踪
 - **GUI 界面**: 现代主题界面，支持实时跟踪可视化
 - **学术实验框架**: 算法横向对比、参数消融、检测器消融
+- **数据图表可视化**: 自动生成分组柱状图、雷达图、消融折线图、热力图、误差饼图等
 - **完整评估**: MOTA / MOTP / IDF1 / HOTA / MT / ML 等 MOTChallenge 标准指标
 
 ## 项目结构
@@ -55,7 +56,8 @@ DeepSORT-MOT-Claude/
 │   └── utils/                  # 工具函数
 │       ├── io.py
 │       ├── visualization.py
-│       └── metrics.py
+│       ├── metrics.py
+│       └── plot_results.py     # 数据图表可视化
 ├── experiments/                # 实验脚本
 │   ├── exp1_algorithm_compare.py
 │   ├── exp2_deepsort_ablation.py
@@ -164,36 +166,53 @@ data/
 
 > 每个序列包含 `seqinfo.ini`（元信息）、`det/det.txt`（公共检测）、`img1/`（视频帧），训练集还包含 `gt/gt.txt`（标注）。
 
+## 数据图表可视化
+
+实验运行完毕后，系统自动在 `outputs/plots/` 目录生成以下图表：
+
+| 图表类型 | 说明 | 来源实验 |
+|----------|------|----------|
+| 分组柱状图 | MOTA / IDF1 / IDSW 多指标并列对比 | 实验 1 |
+| 雷达图 | 算法多维性能归一化蛛网图 | 实验 1 |
+| FPS 横向条形图 | 跟踪速度对比 | 实验 1 / 3 |
+| 逐序列柱状图 | 各序列下算法表现 | 实验 1 |
+| 热力图 | Tracker × Sequence 指标矩阵 | 实验 1 |
+| 误差饼图 | FP / FN / IDSW 占比分布 | 实验 1 |
+| 消融折线图 | 参数值变化对 MOTA / IDF1 的影响 | 实验 2 |
+| 消融分组柱状图 | Re-ID 开关等分类变量对比 | 实验 2 |
+| 检测器对比柱状图 | 不同检测器下跟踪准确率 | 实验 3 |
+
 ## 使用方法
 
 ### 运行跟踪
 
 ```bash
-# 使用 DeepSORT + YOLOv8s 跟踪
-python src/tracker/deepsort.py --detector yolov8s --sequence MOT17-02-SDP
-
-# 使用 SORT（基线）
-python src/tracker/sort.py --detector mot17_det --sequence MOT17-02-SDP
-
-# 使用 ByteTrack
-python src/tracker/bytetrack.py --detector yolov8s --sequence MOT17-02-SDP
+# 使用 main.py 统一入口
+python main.py track --config configs/deepsort.yaml --sequence MOT17-02-SDP
+python main.py track --config configs/sort.yaml --sequence MOT17-09-SDP
+python main.py track --config configs/bytetrack.yaml --sequence MOT17-09-SDP
 ```
 
 ### 运行实验
 
+实验结束后会自动在 `outputs/exp*/plots/` 下生成可视化图表。
+
 ```bash
 # 实验 1: 算法横向对比
-python experiments/exp1_algorithm_compare.py
+python main.py experiment --exp 1
 
 # 实验 2: DeepSORT 参数消融
-python experiments/exp2_deepsort_ablation.py
+python main.py experiment --exp 2
 
 # 实验 3: 检测器消融
-python experiments/exp3_detector_ablation.py
+python main.py experiment --exp 3
+
+# 运行全部实验
+python main.py experiment --exp all
 ```
 
 ### 启动 GUI
 
 ```bash
-python gui/app.py
+python main.py gui
 ```
