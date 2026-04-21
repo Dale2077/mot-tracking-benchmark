@@ -5,8 +5,13 @@ Usage:
     # Run tracking on a sequence
     python main.py track --config configs/deepsort.yaml --sequence MOT17-02-SDP
 
-    # Run all experiments
+    # Run tracking on MOT20 (override data root from CLI)
+    python main.py track --config configs/deepsort.yaml \
+        --data-root data/MOT20 --sequence MOT20-01
+
+    # Run all experiments (defaults to MOT17; pass --data-root data/MOT20 for MOT20)
     python main.py experiment --exp all
+    python main.py experiment --exp 1 --data-root data/MOT20
 
     # Launch GUI
     python main.py gui
@@ -54,6 +59,10 @@ def cmd_track(args):
         config["dataset"]["sequences"] = [args.sequence]
     if args.detector:
         config["detector"]["name"] = args.detector
+    if args.data_root:
+        config["dataset"]["root"] = args.data_root
+    if args.split:
+        config["dataset"]["split"] = args.split
 
     data_root = config["dataset"]["root"]
     split = config["dataset"]["split"]
@@ -196,12 +205,17 @@ def main():
     p_track.add_argument("--config", required=True, help="Path to config YAML")
     p_track.add_argument("--sequence", default=None, help="Specific sequence name")
     p_track.add_argument("--detector", default=None, help="Override detector")
+    p_track.add_argument("--data-root", default=None,
+                         help="Override dataset.root in config (e.g. data/MOT20)")
+    p_track.add_argument("--split", default=None,
+                         help="Override dataset.split in config (train|test)")
     p_track.set_defaults(func=cmd_track)
 
     # Experiment command
     p_exp = subparsers.add_parser("experiment", help="Run experiments")
     p_exp.add_argument("--exp", default="all", choices=["1", "2", "3", "all"], help="Experiment number")
-    p_exp.add_argument("--data-root", default="data/MOT17")
+    p_exp.add_argument("--data-root", default="data/MOT17",
+                       help="Dataset root (e.g. data/MOT17 or data/MOT20)")
     p_exp.set_defaults(func=cmd_experiment)
 
     # GUI command

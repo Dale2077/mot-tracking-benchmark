@@ -17,8 +17,9 @@ Training recipe
 - Mosaic + MixUp + copy-paste during the bulk of training; ``close_mosaic=10``
   turns mosaic off for the final 10 epochs so the model aligns to the native
   distribution before validation is measured.
-- 80 epochs with ``patience=30`` early stopping: plenty of headroom for small
-  MOT17 while still terminating automatically once mAP plateaus.
+- 50 epochs with ``patience=30`` early stopping: an earlier 80-epoch run
+  peaked at epoch 29 and plateaued, so 50 is enough headroom without
+  wasting compute on the flat tail.
 
 Target metrics
 --------------
@@ -39,7 +40,7 @@ Usage
     python scripts/train_yolov8_mot17.py \\
         --data data/MOT17_yolo/dataset.yaml \\
         --weights models/yolov8m.pt \\
-        --epochs 80 --batch 16 --imgsz 1280 --device 0
+        --epochs 50 --batch 16 --imgsz 1280 --device 0
 
 The best weights are written to
 ``runs/detect/yolov8m_mot17/weights/best.pt``; the script also copies them
@@ -61,7 +62,7 @@ def parse_args() -> argparse.Namespace:
                     help="Path to the Ultralytics dataset YAML produced by convert_mot17_to_yolo.py.")
     ap.add_argument("--weights", default="models/yolov8m.pt",
                     help="Initial weights. COCO-pretrained yolov8m.pt is recommended.")
-    ap.add_argument("--epochs", type=int, default=80)
+    ap.add_argument("--epochs", type=int, default=50)
     ap.add_argument("--batch", type=int, default=16,
                     help="Batch size. Use -1 for Ultralytics auto-batch (~60%% VRAM).")
     ap.add_argument("--imgsz", type=int, default=1280,
@@ -181,10 +182,10 @@ def main() -> None:
             "val=False: per-epoch validation disabled, so results.csv metrics "
             "will be 0 for all non-final epochs and early stopping cannot engage."
         )
-    if args.epochs < 80:
+    if args.epochs < 30:
         logger.warning(
-            f"epochs={args.epochs} < 80: MOT17 is small but YOLOv8m typically "
-            "keeps improving through ~70-80 epochs with cosine LR."
+            f"epochs={args.epochs} < 30: previous runs peaked around epoch 29, "
+            "so going below 30 risks stopping before the model has converged."
         )
 
     results = model.train(**train_kwargs)

@@ -23,6 +23,7 @@ Thumbs.db
 data/MOT17/train/*/img1/
 data/MOT17/test/*/img1/
 data/MOT17_yolo/
+data/MOT20
 
 # YOLO training runs
 runs/

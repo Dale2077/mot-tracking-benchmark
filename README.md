@@ -20,24 +20,26 @@ DeepSORT-MOT-Claude/
 ├── README.md
 ├── requirements.txt
 ├── configs/                    # 配置文件
-│   ├── sort.yaml
-│   ├── deepsort.yaml
-│   └── bytetrack.yaml
+│   ├── sort.yaml               # MOT17
+│   ├── deepsort.yaml           # MOT17
+│   ├── bytetrack.yaml          # MOT17
+│   ├── sort_mot20.yaml         # MOT20
+│   ├── deepsort_mot20.yaml     # MOT20
+│   └── bytetrack_mot20.yaml    # MOT20
 ├── data/
-│   └── MOT17/                  # MOT17 数据集
-│       ├── train/              # 训练集 (含 gt 标注)
-│       │   ├── MOT17-02-SDP/
-│       │   │   ├── seqinfo.ini
-│       │   │   ├── det/det.txt
-│       │   │   ├── gt/gt.txt
-│       │   │   └── img1/
-│       │   └── ...
-│       └── test/               # 测试集
-│           ├── MOT17-14-SDP/
-│           │   ├── seqinfo.ini
-│           │   ├── det/det.txt
-│           │   └── img1/
-│           └── ...
+│   ├── MOT17/                  # MOT17 数据集
+│   │   ├── train/              # 训练集 (含 gt 标注)
+│   │   │   ├── MOT17-02-SDP/
+│   │   │   │   ├── seqinfo.ini
+│   │   │   │   ├── det/det.txt
+│   │   │   │   ├── gt/gt.txt
+│   │   │   │   └── img1/
+│   │   │   └── ...
+│   │   └── test/
+│   │       └── ...
+│   └── MOT20/                  # MOT20 数据集 (拥挤场景, 跨域验证)
+│       ├── train/              # MOT20-01 / 02 / 03 / 05
+│       └── test/               # MOT20-04 / 06 / 07 / 08
 ├── src/                        # 核心源码
 │   ├── detector/               # 检测模块
 │   │   ├── yolov8_detector.py
@@ -147,6 +149,8 @@ pip install -r requirements.txt
 
 ## 数据集准备
 
+### MOT17 (主数据集, 用于检测器微调 + 跟踪评测)
+
 从 [MOTChallenge](https://motchallenge.net/data/MOT17/) 下载 MOT17 数据集，解压至 `data/` 目录：
 
 ```bash
@@ -172,6 +176,19 @@ data/
 
 > 每个序列包含 `seqinfo.ini`（元信息）、`det/det.txt`（公共检测）、`img1/`（视频帧），训练集还包含 `gt/gt.txt`（标注）。
 
+### MOT20 (拥挤场景, 用于跨域泛化评测)
+
+MOT20 与 MOT17 数据目录结构完全一致 (同为 MOTChallenge 格式), 项目可直接读取。由于 YOLOv8m 仅在 MOT17 上 fine-tune, 在 MOT20 上运行时属于 **跨域测试 (out-of-distribution)**, 可用来观察算法在稠密人群下的鲁棒性。
+
+从 [MOTChallenge](https://motchallenge.net/data/MOT20/) 下载并解压至 `data/MOT20/`:
+
+```bash
+data/
+└── MOT20/
+    ├── train/                  # MOT20-01 / 02 / 03 / 05
+    └── test/                   # MOT20-04 / 06 / 07 / 08
+```
+
 ## 模型权重准备
 
 项目使用 **YOLOv8m** 作为检测器、**OSNet x0.25** 作为 Re-ID 外观特征提取器。检测器需要在 MOT17 上微调以达到 SOTA 附近的精度；Re-ID 无需训练，直接使用官方在 MSMT17 上预训练的权重即可。
@@ -191,7 +208,7 @@ python scripts/convert_mot17_to_yolo.py \
 python scripts/train_yolov8_mot17.py \
     --data data/MOT17_yolo/dataset.yaml \
     --weights models/yolov8m.pt \
-    --epochs 80 \
+    --epochs 50 \
     --batch 16 \
     --imgsz 1280 \
     --device 0
@@ -206,7 +223,7 @@ python scripts/train_yolov8_mot17.py \
 | 初始权重 | `models/yolov8m.pt` (COCO) | 迁移学习起点，person 类已有良好先验 |
 | 图像尺寸 | `1280` | MOT17 为 1920×1080，保留小目标行人信息 |
 | Batch Size | `16` | RTX 5090 32GB 可安全承载；如有余量可调至 24 |
-| Epochs | `80` | 数据量小，配 `patience=30` 早停 |
+| Epochs | `50` | 上一次 80 轮训练在第 29 轮达到最佳, 50 轮已足够收敛 (配 `patience=30` 早停) |
 | 优化器 | SGD + cosine LR | `lr0=0.01`, `momentum=0.937`, `wd=5e-4` |
 | Warmup | `3 epochs` | 稳定早期梯度 |
 | 数据增强 | mosaic + mixup + copy-paste | 最后 10 epoch 关闭 mosaic 对齐原分布 |
@@ -274,10 +291,15 @@ python scripts/train_yolov8_mot17.py
 ### 运行跟踪
 
 ```bash
-# 使用 main.py 统一入口
+# 使用 main.py 统一入口 (MOT17)
 python main.py track --config configs/deepsort.yaml --sequence MOT17-02-SDP
 python main.py track --config configs/sort.yaml --sequence MOT17-09-SDP
 python main.py track --config configs/bytetrack.yaml --sequence MOT17-09-SDP
+
+# MOT20: 使用专用配置, 或用 --data-root 覆盖 MOT17 配置
+python main.py track --config configs/deepsort_mot20.yaml --sequence MOT20-01
+python main.py track --config configs/deepsort.yaml \
+    --data-root data/MOT20 --sequence MOT20-01
 ```
 
 ### 运行实验
@@ -285,7 +307,7 @@ python main.py track --config configs/bytetrack.yaml --sequence MOT17-09-SDP
 实验结束后会自动在 `outputs/exp*/plots/` 下生成可视化图表。
 
 ```bash
-# 实验 1: 算法横向对比
+# 实验 1: 算法横向对比 (MOT17)
 python main.py experiment --exp 1
 
 # 实验 2: DeepSORT 参数消融
@@ -294,8 +316,12 @@ python main.py experiment --exp 2
 # 实验 3: 检测器消融
 python main.py experiment --exp 3
 
-# 运行全部实验
+# 运行全部实验 (MOT17)
 python main.py experiment --exp all
+
+# 在 MOT20 上运行实验 (跨域测试)
+python main.py experiment --exp 1 --data-root data/MOT20
+python main.py experiment --exp all --data-root data/MOT20
 ```
 
 ### 启动 GUI
