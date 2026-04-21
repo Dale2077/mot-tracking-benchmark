@@ -13,6 +13,10 @@ Usage:
     python main.py experiment --exp all
     python main.py experiment --exp 1 --data-root data/MOT20
 
+    # Run tracking on raw video files (saves annotated mp4 to outputs/videos/)
+    python main.py video --input data/videos/test_video_1.mp4
+    python main.py video --input data/videos --compare    # all 3 trackers + side-by-side
+
     # Launch GUI
     python main.py gui
 """
@@ -187,6 +191,214 @@ def cmd_experiment(args):
         os.system(f"{sys.executable} {script} --data-root {args.data_root}")
 
 
+_TRACKER_SPECS = {
+    "SORT": dict(
+        build=lambda: SORTTracker(max_age=30, min_hits=3, iou_threshold=0.3),
+        # SORT ignores low-score detections by design — filter at the tracker input.
+        conf_filter=0.25,
+        needs_reid=False,
+    ),
+    "DeepSORT": dict(
+        build=lambda: DeepSORTTracker(max_age=30, n_init=3, max_cosine_distance=0.2),
+        conf_filter=0.25,
+        needs_reid=True,
+    ),
+    "ByteTrack": dict(
+        # ByteTrack consumes low-score detections internally; no pre-filter.
+        build=lambda: ByteTracker(max_age=30, min_hits=3,
+                                  high_threshold=0.6, low_threshold=0.1),
+        conf_filter=0.0,
+        needs_reid=False,
+    ),
+}
+
+
+def _run_trackers_on_video(video_path, tracker_names, yolo_name, yolo_weights,
+                           reid_model, reid_weights, output_dir, show=False):
+    """Run one or more trackers on a single video, writing annotated outputs.
+
+    A single YOLO detector pass is reused across trackers (detections are
+    filtered per-tracker by confidence). Panels for every tracker are composed
+    into a ``comparison.mp4`` grid video when more than one tracker is active.
+    """
+    from src.utils.video import (
+        open_video, iter_frames, make_video_writer,
+        compose_grid, overlay_stats,
+    )
+    from src.utils.visualization import Visualizer
+
+    video_name = Path(video_path).stem
+    out_root = Path(output_dir) / "videos" / video_name
+    out_root.mkdir(parents=True, exist_ok=True)
+
+    # --- Detector ---------------------------------------------------------
+    # Use the lowest threshold any active tracker needs so a single pass
+    # serves them all; per-tracker filtering happens below.
+    min_conf = min(_TRACKER_SPECS[n]["conf_filter"] for n in tracker_names)
+    detector = build_detector({
+        "name": yolo_name,
+        "weights": yolo_weights,
+        "confidence_threshold": max(min_conf, 0.05),
+        "nms_threshold": 0.45,
+    })
+    detector.load()
+
+    # --- Re-ID (lazy; only if DeepSORT is included) -----------------------
+    reid = None
+    if any(_TRACKER_SPECS[n]["needs_reid"] for n in tracker_names):
+        reid = ReIDExtractor(model_name=reid_model, weights=reid_weights)
+
+    # --- Trackers + per-tracker visualisers + writers ---------------------
+    cap, info = open_video(video_path)
+    logger.info(f"Video: {video_path} | {info.width}x{info.height} @ {info.fps:.1f} FPS, "
+                f"{info.total_frames} frames")
+
+    trackers = {name: _TRACKER_SPECS[name]["build"]() for name in tracker_names}
+    visualisers = {
+        name: Visualizer(im_width=info.width, im_height=info.height, save_video=False)
+        for name in tracker_names
+    }
+    writers = {
+        name: make_video_writer(
+            str(out_root / f"{name}.mp4"), info.width, info.height, info.fps
+        )
+        for name in tracker_names
+    }
+    grid_writer = None
+    grid_cell = None  # (cell_w, cell_h)
+    if len(tracker_names) > 1:
+        # Single-row layout; shrink panels so a 3-tracker grid fits 1920px wide.
+        target_total_w = 1920
+        cell_w = max(320, min(info.width, target_total_w // len(tracker_names)))
+        cell_h = int(round(info.height * (cell_w / info.width)))
+        grid_cell = (cell_w, cell_h)
+        grid_writer = make_video_writer(
+            str(out_root / "comparison.mp4"),
+            cell_w * len(tracker_names), cell_h, info.fps,
+        )
+
+    metrics_path = out_root / "metrics.csv"
+    metrics_fh = metrics_path.open("w")
+    metrics_fh.write("frame," + ",".join(
+        f"{n}_tracks,{n}_fps" for n in tracker_names) + "\n")
+
+    try:
+        import time as _time
+        total_start = _time.perf_counter()
+        per_tracker_elapsed = {n: 0.0 for n in tracker_names}
+
+        for frame_id, frame in iter_frames(cap):
+            det_all = detector.detect(frame_id, frame)
+
+            row = [str(frame_id)]
+            panels = []
+            panel_labels = []
+            for name in tracker_names:
+                spec = _TRACKER_SPECS[name]
+                dets = [d for d in det_all if d.confidence >= spec["conf_filter"]]
+
+                t0 = _time.perf_counter()
+                if spec["needs_reid"]:
+                    features = None
+                    if reid is not None and dets:
+                        bboxes = np.array([d.tlbr for d in dets])
+                        features = reid.extract(frame, bboxes)
+                    outputs = trackers[name].update(dets, features=features)
+                else:
+                    outputs = trackers[name].update(dets)
+                elapsed = _time.perf_counter() - t0
+                per_tracker_elapsed[name] += elapsed
+                fps = frame_id / max(per_tracker_elapsed[name], 1e-6)
+
+                annotated = visualisers[name].draw_frame(
+                    frame, outputs, frame_id, detections=None
+                )
+                overlay_stats(annotated, [
+                    f"{name}",
+                    f"Tracks: {len(outputs)}",
+                    f"FPS: {fps:.1f}",
+                ], origin=(10, info.height - 90))
+
+                writers[name].write(annotated)
+                if grid_writer is not None:
+                    panels.append(annotated)
+                    panel_labels.append(name)
+
+                row.extend([str(len(outputs)), f"{fps:.2f}"])
+
+            if grid_writer is not None and panels:
+                grid = compose_grid(
+                    panels, panel_labels,
+                    cell_size=grid_cell,
+                    cols=len(panels),
+                )
+                grid_writer.write(grid)
+
+            metrics_fh.write(",".join(row) + "\n")
+
+            if show:
+                display = panels[0] if panels else annotated
+                cv2.imshow(f"Tracking: {video_name}", display)
+                if cv2.waitKey(1) & 0xFF == 27:  # ESC
+                    break
+
+            if frame_id % 50 == 0:
+                total_elapsed = _time.perf_counter() - total_start
+                wall_fps = frame_id / max(total_elapsed, 1e-6)
+                logger.info(f"  Frame {frame_id}/{info.total_frames or '?'} "
+                            f"| wall {wall_fps:.1f} FPS")
+    finally:
+        cap.release()
+        for w in writers.values():
+            w.release()
+        if grid_writer is not None:
+            grid_writer.release()
+        metrics_fh.close()
+        if show:
+            cv2.destroyAllWindows()
+
+    logger.info(f"Saved annotated videos to {out_root}")
+    logger.info(f"  per-tracker:  {', '.join(f'{n}.mp4' for n in tracker_names)}")
+    if len(tracker_names) > 1:
+        logger.info(f"  side-by-side: comparison.mp4")
+    logger.info(f"  metrics csv:  {metrics_path.name}")
+
+
+def cmd_video(args):
+    """Run tracking on raw video files (data/videos/*.mp4 by default)."""
+    from src.utils.video import list_videos
+
+    if args.compare:
+        tracker_names = ["SORT", "DeepSORT", "ByteTrack"]
+    else:
+        tracker_map = {"sort": "SORT", "deepsort": "DeepSORT", "bytetrack": "ByteTrack"}
+        name = tracker_map.get(args.tracker.lower())
+        if name is None:
+            logger.error(f"Unknown tracker: {args.tracker}. "
+                         "Use sort|deepsort|bytetrack, or pass --compare.")
+            return
+        tracker_names = [name]
+
+    videos = list_videos(args.input)
+    if not videos:
+        logger.error(f"No videos found at {args.input}")
+        return
+    logger.info(f"Found {len(videos)} video(s). Trackers: {tracker_names}")
+
+    for video in videos:
+        logger.info(f"\n{'='*60}\nProcessing: {video}\n{'='*60}")
+        _run_trackers_on_video(
+            video_path=video,
+            tracker_names=tracker_names,
+            yolo_name=args.detector,
+            yolo_weights=args.weights,
+            reid_model=args.reid_model,
+            reid_weights=args.reid_weights,
+            output_dir=args.output_dir,
+            show=args.show,
+        )
+
+
 def cmd_gui(args):
     """Launch GUI."""
     from gui.app import main as gui_main
@@ -217,6 +429,31 @@ def main():
     p_exp.add_argument("--data-root", default="data/MOT17",
                        help="Dataset root (e.g. data/MOT17 or data/MOT20)")
     p_exp.set_defaults(func=cmd_experiment)
+
+    # Video command — run trackers on raw mp4 files (not MOT sequences)
+    p_video = subparsers.add_parser(
+        "video", help="Run tracker(s) on raw video file(s) and save annotated output"
+    )
+    p_video.add_argument("--input", default="data/videos",
+                         help="Video file or directory (default: data/videos)")
+    p_video.add_argument("--tracker", default="deepsort",
+                         choices=["sort", "deepsort", "bytetrack"],
+                         help="Tracker to run when --compare is not set")
+    p_video.add_argument("--compare", action="store_true",
+                         help="Run all three trackers and save a side-by-side comparison video")
+    p_video.add_argument("--detector", default="yolov8m",
+                         help="YOLO variant (yolov8n|yolov8s|yolov8m)")
+    p_video.add_argument("--weights", default="models/yolov8m_mot17.pt",
+                         help="YOLO weights path")
+    p_video.add_argument("--reid-model", default="osnet_x0_25",
+                         help="Re-ID model name (DeepSORT only)")
+    p_video.add_argument("--reid-weights", default="models/osnet_x0_25_msmt17.pth",
+                         help="Re-ID weights path (DeepSORT only)")
+    p_video.add_argument("--output-dir", default="outputs",
+                         help="Output root (videos go to {output}/videos/{stem}/)")
+    p_video.add_argument("--show", action="store_true",
+                         help="Display frames in a window while processing (ESC to stop)")
+    p_video.set_defaults(func=cmd_video)
 
     # GUI command
     p_gui = subparsers.add_parser("gui", help="Launch GUI")

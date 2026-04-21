@@ -2,9 +2,10 @@
 GUI application for multi-object tracking visualization.
 
 Built with PySide6, supports:
-  - Sequence selection from MOT17 dataset
+  - Sequence selection from MOT17 / MOT20 datasets (quick switch)
+  - Raw video-file mode (data/videos/*.mp4) via YOLO detector
   - Tracker selection (SORT / DeepSORT / ByteTrack)
-  - Detector selection (MOT17 Det / YOLOv8 variants)
+  - Detector selection (MOT public det / YOLOv8 variants)
   - Real-time playback with tracking overlay
   - Play / Pause / Step / Speed control
   - Export tracked video
@@ -39,7 +40,12 @@ from src.utils.visualization import Visualizer, get_color
 
 
 class TrackingWorker:
-    """Manages tracking state for the GUI."""
+    """Manages tracking state for the GUI.
+
+    Supports two source types via ``seq_info["source"]``:
+      * "mot" (default): frame directory + public detections (MOT17/MOT20 style)
+      * "video": raw video file processed on the fly with a YOLO detector
+    """
 
     def __init__(self):
         self.tracker = None
@@ -49,17 +55,38 @@ class TrackingWorker:
         self.visualizer = None
         self.current_frame = 0
         self.tracks_cache = {}
+        self._cap = None
+        self._cap_pos = 0  # next frame_id the capture will return
 
     def setup(self, tracker_name, detector_name, seq_info, use_reid=True):
         """Initialize tracker, detector, and sequence."""
+        self._release_cap()
         self.seq_info = seq_info
         self.current_frame = 0
         self.tracks_cache = {}
 
-        # Build detector
-        det_config = {"name": detector_name, "confidence_threshold": 0.5, "nms_threshold": 0.4}
-        self.detector = build_detector(det_config)
-        self.detector.load(seq_info["det_file"])
+        source = seq_info.get("source", "mot")
+
+        # Build detector (video mode forces YOLO since no public det exists).
+        if source == "video":
+            # Use a permissive conf so ByteTrack-like low-score recovery still works.
+            det_config = {
+                "name": detector_name if detector_name.startswith("yolov8") else "yolov8m",
+                "confidence_threshold": 0.1 if tracker_name == "ByteTrack" else 0.25,
+                "nms_threshold": 0.45,
+            }
+            self.detector = build_detector(det_config)
+            self.detector.load()  # YOLO ignores the argument
+            self._cap = cv2.VideoCapture(seq_info["video_path"])
+            self._cap_pos = 1
+        else:
+            det_config = {
+                "name": detector_name,
+                "confidence_threshold": 0.25 if detector_name.startswith("yolov8") else 0.5,
+                "nms_threshold": 0.45 if detector_name.startswith("yolov8") else 0.4,
+            }
+            self.detector = build_detector(det_config)
+            self.detector.load(seq_info["det_file"])
 
         # Build tracker
         if tracker_name == "SORT":
@@ -76,18 +103,37 @@ class TrackingWorker:
             im_height=seq_info["im_height"],
         )
 
-    def process_frame(self, frame_id):
-        """Process a single frame and return annotated image."""
-        if self.seq_info is None or self.tracker is None:
-            return None, np.empty((0, 5))
+    def _read_frame(self, frame_id):
+        """Fetch the image for ``frame_id`` from the active source."""
+        source = self.seq_info.get("source", "mot")
+        if source == "video":
+            if self._cap is None:
+                return None
+            # Seek only when the requested frame isn't the next one — seeking
+            # is expensive on many codecs, so sequential playback stays fast.
+            if frame_id != self._cap_pos:
+                self._cap.set(cv2.CAP_PROP_POS_FRAMES, frame_id - 1)
+                self._cap_pos = frame_id
+            ok, image = self._cap.read()
+            self._cap_pos += 1 if ok else 0
+            return image if ok else None
 
         img_path = get_image_path(
             self.seq_info["img_dir"], frame_id, self.seq_info.get("im_ext", ".jpg")
         )
         if not os.path.isfile(img_path):
+            return None
+        return cv2.imread(img_path)
+
+    def process_frame(self, frame_id):
+        """Process a single frame and return annotated image."""
+        if self.seq_info is None or self.tracker is None:
             return None, np.empty((0, 5))
 
-        image = cv2.imread(img_path)
+        image = self._read_frame(frame_id)
+        if image is None:
+            return None, np.empty((0, 5))
+
         detections = self.detector.detect(frame_id, image)
 
         features = None
@@ -112,6 +158,15 @@ class TrackingWorker:
             self.tracker.reset()
         self.current_frame = 0
         self.tracks_cache = {}
+        if self._cap is not None:
+            self._cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
+            self._cap_pos = 1
+
+    def _release_cap(self):
+        if self._cap is not None:
+            self._cap.release()
+            self._cap = None
+            self._cap_pos = 0
 
 
 class MainWindow(QMainWindow):
@@ -144,15 +199,30 @@ class MainWindow(QMainWindow):
         # Dataset group
         dataset_group = QGroupBox("数据集")
         dataset_layout = QVBoxLayout(dataset_group)
+
+        # Quick-switch row: MOT17 / MOT20 / 视频文件
+        quick_row = QHBoxLayout()
+        self.btn_mot17 = QPushButton("MOT17")
+        self.btn_mot17.clicked.connect(lambda: self._use_dataset("data/MOT17"))
+        self.btn_mot20 = QPushButton("MOT20")
+        self.btn_mot20.clicked.connect(lambda: self._use_dataset("data/MOT20"))
+        self.btn_load_video = QPushButton("视频文件...")
+        self.btn_load_video.clicked.connect(self._load_video)
+        quick_row.addWidget(self.btn_mot17)
+        quick_row.addWidget(self.btn_mot20)
+        quick_row.addWidget(self.btn_load_video)
+        dataset_layout.addLayout(quick_row)
+
         self.data_root_label = QLabel("data/MOT17")
-        self.btn_browse = QPushButton("浏览...")
+        self.data_root_label.setWordWrap(True)
+        self.btn_browse = QPushButton("浏览 MOT 根目录...")
         self.btn_browse.clicked.connect(self._browse_data)
         self.combo_sequence = QComboBox()
         self.combo_sequence.currentIndexChanged.connect(self._on_sequence_changed)
-        dataset_layout.addWidget(QLabel("数据路径:"))
+        dataset_layout.addWidget(QLabel("当前数据路径:"))
         dataset_layout.addWidget(self.data_root_label)
         dataset_layout.addWidget(self.btn_browse)
-        dataset_layout.addWidget(QLabel("序列:"))
+        dataset_layout.addWidget(QLabel("序列 / 视频:"))
         dataset_layout.addWidget(self.combo_sequence)
         left_panel.addWidget(dataset_group)
 
@@ -254,22 +324,75 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage("就绪 — 请选择数据集和跟踪器")
 
     def _load_sequences(self, data_root="data/MOT17"):
-        """Load available sequences."""
+        """Load available MOT sequences from train + test splits."""
         self.combo_sequence.clear()
-        try:
-            self.sequences = load_sequences(data_root, split="train")
-            self.sequences += load_sequences(data_root, split="test")
-        except FileNotFoundError:
-            self.sequences = []
+        sequences = []
+        for split in ("train", "test"):
+            try:
+                for info in load_sequences(data_root, split=split):
+                    info["source"] = "mot"
+                    sequences.append(info)
+            except FileNotFoundError:
+                continue
+        self.sequences = sequences
 
         for seq in self.sequences:
             self.combo_sequence.addItem(seq["name"])
 
+        if not self.sequences:
+            self.statusBar().showMessage(f"在 {data_root} 下未找到序列")
+
+    def _use_dataset(self, data_root):
+        """One-click switch to MOT17 / MOT20 (or any preset path)."""
+        self.data_root_label.setText(data_root)
+        self._load_sequences(data_root)
+
     def _browse_data(self):
-        dir_path = QFileDialog.getExistingDirectory(self, "选择 MOT17 数据目录")
+        dir_path = QFileDialog.getExistingDirectory(self, "选择 MOT 数据根目录 (含 train/test)")
         if dir_path:
             self.data_root_label.setText(dir_path)
             self._load_sequences(dir_path)
+
+    def _load_video(self):
+        """Load a raw video file as a pseudo-sequence (YOLO detector required)."""
+        path, _ = QFileDialog.getOpenFileName(
+            self, "选择测试视频",
+            "data/videos",
+            "Video (*.mp4 *.mov *.avi *.mkv *.m4v)"
+        )
+        if not path:
+            return
+        cap = cv2.VideoCapture(path)
+        if not cap.isOpened():
+            self.statusBar().showMessage(f"无法打开视频: {path}")
+            return
+        info = {
+            "source": "video",
+            "name": f"[video] {Path(path).name}",
+            "video_path": path,
+            "im_width": int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)),
+            "im_height": int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT)),
+            "frame_rate": int(cap.get(cv2.CAP_PROP_FPS) or 25),
+            "seq_length": int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0),
+            "im_ext": None,
+            "img_dir": None,
+            "det_file": None,
+            "gt_file": None,
+        }
+        cap.release()
+
+        self.sequences.append(info)
+        self.combo_sequence.addItem(info["name"])
+        self.combo_sequence.setCurrentIndex(len(self.sequences) - 1)
+        # Video mode cannot use MOT public detections — default to YOLOv8m.
+        idx = self.combo_detector.findText("yolov8m")
+        if idx >= 0:
+            self.combo_detector.setCurrentIndex(idx)
+        self.data_root_label.setText(f"视频: {path}")
+        self.statusBar().showMessage(
+            f"已加载视频: {info['name']} | {info['seq_length']}帧 "
+            f"{info['im_width']}x{info['im_height']} @ {info['frame_rate']}fps"
+        )
 
     def _on_sequence_changed(self, index):
         if 0 <= index < len(self.sequences):

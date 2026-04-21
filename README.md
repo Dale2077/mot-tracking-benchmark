@@ -37,9 +37,10 @@ DeepSORT-MOT-Claude/
 │   │   │   └── ...
 │   │   └── test/
 │   │       └── ...
-│   └── MOT20/                  # MOT20 数据集 (拥挤场景, 跨域验证)
-│       ├── train/              # MOT20-01 / 02 / 03 / 05
-│       └── test/               # MOT20-04 / 06 / 07 / 08
+│   ├── MOT20/                  # MOT20 数据集 (拥挤场景, 跨域验证)
+│   │   ├── train/              # MOT20-01 / 02 / 03 / 05
+│   │   └── test/               # MOT20-04 / 06 / 07 / 08
+│   └── videos/                 # 任意测试视频 (mp4/mov/avi), 用于 main.py video
 ├── src/                        # 核心源码
 │   ├── detector/               # 检测模块
 │   │   ├── yolov8_detector.py
@@ -324,8 +325,45 @@ python main.py experiment --exp 1 --data-root data/MOT20
 python main.py experiment --exp all --data-root data/MOT20
 ```
 
+### 对任意视频做实时跟踪
+
+适用于非 MOTChallenge 格式的测试视频(如 `data/videos/*.mp4`)。使用 YOLOv8 检测器在线检测,配合指定的跟踪器输出带 ID 的可视化视频到 `outputs/videos/{视频名}/`。
+
+```bash
+# 单一跟踪器: 默认用 DeepSORT 处理 data/videos/ 下所有视频
+python main.py video
+
+# 指定单个视频 + 指定跟踪器
+python main.py video --input data/videos/test_video_1.mp4 --tracker bytetrack
+
+# 三算法横向对比: 输出 SORT/DeepSORT/ByteTrack 三个独立 mp4 + 一个 comparison.mp4 (并排)
+python main.py video --input data/videos --compare
+
+# 实时预览 (按 ESC 退出)
+python main.py video --input data/videos/test_video_1.mp4 --tracker deepsort --show
+```
+
+**输出结构:**
+
+```
+outputs/videos/test_video_1/
+├── DeepSORT.mp4       # 单算法 / --compare 模式下各算法分别输出
+├── SORT.mp4           # (仅 --compare 时)
+├── ByteTrack.mp4      # (仅 --compare 时)
+├── comparison.mp4     # (仅 --compare 时) 三路并排对比
+└── metrics.csv        # 每帧 track 数与瞬时 FPS, 便于后续分析
+```
+
+> 视频模式使用 YOLOv8 做在线检测(默认 `models/yolov8m_mot17.pt`);可用 `--detector yolov8s` 或 `--weights your.pt` 切换。
+
 ### 启动 GUI
 
 ```bash
 python main.py gui
 ```
+
+GUI 支持:
+- **一键切换数据集**: 左上角 `MOT17` / `MOT20` 按钮,或用 `浏览 MOT 根目录...` 选任意路径
+- **视频文件模式**: 点 `视频文件...` 选择 `data/videos/*.mp4` 等任意视频, 自动切换到 YOLOv8m 检测器进行在线跟踪
+- 播放 / 暂停 / 单步 / 速度 / 拖动进度条
+- 导出带跟踪框的视频 (`📁 导出视频`)
