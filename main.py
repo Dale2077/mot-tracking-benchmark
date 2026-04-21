@@ -73,6 +73,7 @@ def cmd_track(args):
     if need_reid and "reid" in config:
         reid = ReIDExtractor(
             model_name=config["reid"].get("model", "osnet_x0_25"),
+            weights=config["reid"].get("weights"),
             input_size=tuple(config["reid"].get("input_size", [256, 128])),
             batch_size=config["reid"].get("batch_size", 32),
         )

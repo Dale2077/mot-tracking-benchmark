@@ -62,6 +62,10 @@ DeepSORT-MOT-Claude/
 │   ├── exp1_algorithm_compare.py
 │   ├── exp2_deepsort_ablation.py
 │   └── exp3_detector_ablation.py
+├── scripts/                    # 训练 / 权重工具脚本
+│   ├── convert_mot17_to_yolo.py    # MOT17 GT → YOLO 格式
+│   ├── train_yolov8_mot17.py       # YOLOv8m MOT17 训练 (RTX 5090)
+│   └── download_reid_weights.py    # 下载官方 OSNet Re-ID 权重
 ├── gui/                        # GUI 可视化界面
 │   └── app.py
 ├── outputs/                    # 输出结果
@@ -72,7 +76,8 @@ DeepSORT-MOT-Claude/
     ├── yolov8n.pt
     ├── yolov8s.pt
     ├── yolov8m.pt
-    └── reid_model.pth
+    ├── yolov8m_mot17.pt        # MOT17 微调权重 (由训练脚本生成)
+    └── osnet_x0_25_msmt17.pth  # 官方 Re-ID 权重 (由下载脚本获取)
 ```
 
 ## 算法简介
@@ -115,6 +120,7 @@ DeepSORT-MOT-Claude/
 ### 硬件
 
 - **训练设备**: NVIDIA RTX 5090
+- **训练脚本默认超参已针对该显卡调优** (`batch=16`, `imgsz=1280`, AMP, RAM cache)
 
 ### 安装
 
@@ -166,6 +172,76 @@ data/
 
 > 每个序列包含 `seqinfo.ini`（元信息）、`det/det.txt`（公共检测）、`img1/`（视频帧），训练集还包含 `gt/gt.txt`（标注）。
 
+## 模型权重准备
+
+项目使用 **YOLOv8m** 作为检测器、**OSNet x0.25** 作为 Re-ID 外观特征提取器。检测器需要在 MOT17 上微调以达到 SOTA 附近的精度；Re-ID 无需训练，直接使用官方在 MSMT17 上预训练的权重即可。
+
+### 1. YOLOv8m 检测器微调 (训练)
+
+训练脚本位于 [scripts/train_yolov8_mot17.py](scripts/train_yolov8_mot17.py)，默认配置面向 **NVIDIA RTX 5090 (32 GB)** 调优。
+
+```bash
+# 第一步: 将 MOT17 GT 转换为 Ultralytics YOLO 格式
+python scripts/convert_mot17_to_yolo.py \
+    --mot-root data/MOT17 \
+    --out-root data/MOT17_yolo \
+    --val-ratio 0.2           # 每条序列末尾 20% 帧作为验证集
+
+# 第二步: 从 COCO 预训练权重开始微调 YOLOv8m
+python scripts/train_yolov8_mot17.py \
+    --data data/MOT17_yolo/dataset.yaml \
+    --weights models/yolov8m.pt \
+    --epochs 80 \
+    --batch 16 \
+    --imgsz 1280 \
+    --device 0
+```
+
+训练完成后 `best.pt` 会自动复制到 [models/yolov8m_mot17.pt](models/)，DeepSORT / ByteTrack 配置已默认指向该权重。
+
+**训练配方要点**:
+
+| 项目 | 取值 | 说明 |
+|------|------|------|
+| 初始权重 | `models/yolov8m.pt` (COCO) | 迁移学习起点，person 类已有良好先验 |
+| 图像尺寸 | `1280` | MOT17 为 1920×1080，保留小目标行人信息 |
+| Batch Size | `16` | RTX 5090 32GB 可安全承载；如有余量可调至 24 |
+| Epochs | `80` | 数据量小，配 `patience=30` 早停 |
+| 优化器 | SGD + cosine LR | `lr0=0.01`, `momentum=0.937`, `wd=5e-4` |
+| Warmup | `3 epochs` | 稳定早期梯度 |
+| 数据增强 | mosaic + mixup + copy-paste | 最后 10 epoch 关闭 mosaic 对齐原分布 |
+| AMP | 开启 | 混合精度，利用 5090 FP16 / TF32 Tensor Core |
+| 缓存 | `ram` | MOT17 体量小，RAM 缓存可大幅加速迭代 |
+
+**预期指标 (MOT17 val, 单类 person)**:
+
+| 指标 | 目标范围 | 说明 |
+|------|----------|------|
+| AP50 | ≥ 0.90 | 主流 YOLOX-m / YOLOv7 基线在 0.85~0.90 之间 |
+| AP50-95 | ≥ 0.60 | 反映定位精度 |
+| Recall | ≥ 0.88 | 高召回对后续跟踪关联至关重要 |
+
+### 2. Re-ID 权重 (无需训练, 直接下载)
+
+使用 [scripts/download_reid_weights.py](scripts/download_reid_weights.py) 一键获取 torchreid 官方 OSNet 在 MSMT17 上训练的权重：
+
+```bash
+# 默认下载 osnet_x0_25_msmt17 到 models/
+python scripts/download_reid_weights.py \
+    --model osnet_x0_25_msmt17 \
+    --out models/osnet_x0_25_msmt17.pth
+
+# 可选模型: osnet_x0_25_msmt17 / osnet_x0_25_market1501 /
+#           osnet_x1_0_msmt17  / osnet_x1_0_market1501
+```
+
+脚本会按以下顺序尝试获取权重：
+1. 通过 `torchreid` 自带接口自动拉取；
+2. 使用 `gdown` 从 torchreid Model Zoo 的 Google Drive 直接下载；
+3. 若以上均失败，打印官方下载链接与手工放置指引。
+
+下载完成后 [configs/deepsort.yaml](configs/deepsort.yaml) 已默认指向 `models/osnet_x0_25_msmt17.pth`。
+
 ## 数据图表可视化
 
 实验运行完毕后，系统自动在 `outputs/plots/` 目录生成以下图表：
@@ -183,6 +259,17 @@ data/
 | 检测器对比柱状图 | 不同检测器下跟踪准确率 | 实验 3 |
 
 ## 使用方法
+
+### 快速准备 (首次运行)
+
+```bash
+# 1. 下载并放置 MOT17 数据集到 data/MOT17/ (见上文)
+# 2. 下载官方 Re-ID 权重
+python scripts/download_reid_weights.py --model osnet_x0_25_msmt17
+# 3. (可选) 微调 YOLOv8m 检测器
+python scripts/convert_mot17_to_yolo.py
+python scripts/train_yolov8_mot17.py
+```
 
 ### 运行跟踪
 

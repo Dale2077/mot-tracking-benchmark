@@ -39,8 +39,10 @@ class DeepSORTTracker:
     nn_budget : int or None
         Maximum size of the appearance feature gallery per track.
     lambda_weight : float
-        Weight balancing appearance vs motion distance.
-        Combined distance = lambda * appearance + (1 - lambda) * motion.
+        Retained for configuration compatibility. The original DeepSORT
+        reference implementation (Wojke 2017) uses pure appearance distance
+        gated by Mahalanobis; motion is a binary gate rather than a weighted
+        term, so this value is only applied if explicitly < 1.0.
     """
 
     def __init__(
@@ -111,31 +113,51 @@ class DeepSORTTracker:
         confirmed_tracks = [i for i, t in enumerate(self.tracks) if t.is_confirmed()]
         unconfirmed_tracks = [i for i, t in enumerate(self.tracks) if t.is_tentative()]
 
-        # Build combined distance metric for cascade
-        def _combined_metric(tracks, dets, track_indices, det_indices):
-            cost = np.zeros((len(track_indices), len(det_indices)))
-
-            # Appearance distance
-            if features.size > 0:
+        if features.size > 0:
+            # Appearance cascade gated by Mahalanobis (DeepSORT paper Eq. 5)
+            def _appearance_metric(tracks, dets, track_indices, det_indices):
                 selected_tracks = [tracks[i] for i in track_indices]
-                selected_features = features[det_indices] if len(det_indices) > 0 else np.array([])
-                appearance_cost = cosine_distance(selected_tracks, [dets[i] for i in det_indices], selected_features)
-                cost += self.lambda_weight * appearance_cost
+                selected_features = (
+                    features[det_indices] if len(det_indices) > 0 else np.array([])
+                )
+                cost = cosine_distance(
+                    selected_tracks,
+                    [dets[i] for i in det_indices],
+                    selected_features,
+                )
+                if self.lambda_weight != 1.0:
+                    cost = self.lambda_weight * cost
+                cost = gate_cost_matrix(
+                    self.kf, cost, tracks, dets, track_indices, det_indices
+                )
+                return cost
 
-            # Mahalanobis gating
-            cost = gate_cost_matrix(
-                self.kf, cost, tracks, dets, track_indices, det_indices
+            matches_a, unmatched_tracks_a, unmatched_dets = matching_cascade(
+                _appearance_metric,
+                self.max_cosine_distance,
+                self.max_age,
+                self.tracks,
+                detections,
+                confirmed_tracks,
             )
-            return cost
-
-        matches_a, unmatched_tracks_a, unmatched_dets = matching_cascade(
-            _combined_metric,
-            self.max_cosine_distance,
-            self.max_age,
-            self.tracks,
-            detections,
-            confirmed_tracks,
-        )
+        else:
+            # Re-ID disabled: fall back to a single-pass IoU assignment on
+            # confirmed tracks (equivalent to SORT's primary match). Without
+            # this fallback the cascade receives a zero cost matrix and
+            # degenerates into arbitrary Hungarian assignments.
+            if confirmed_tracks and detections:
+                confirmed_track_objs = [self.tracks[i] for i in confirmed_tracks]
+                iou_cost = iou_distance(confirmed_track_objs, detections)
+                matches_raw, unmatched_rows, unmatched_cols = linear_assignment(
+                    iou_cost, thresh=self.max_iou_distance
+                )
+                matches_a = [(confirmed_tracks[r], c) for r, c in matches_raw]
+                unmatched_tracks_a = [confirmed_tracks[i] for i in unmatched_rows]
+                unmatched_dets = list(unmatched_cols)
+            else:
+                matches_a = []
+                unmatched_tracks_a = list(confirmed_tracks)
+                unmatched_dets = list(range(len(detections)))
 
         # === Step 3: IoU matching for remaining ===
         iou_track_candidates = unconfirmed_tracks + [

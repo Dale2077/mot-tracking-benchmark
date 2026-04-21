@@ -1,5 +1,7 @@
 """Re-ID feature extractor using torchreid or a simple CNN backbone."""
 
+from pathlib import Path
+
 import numpy as np
 import torch
 import torch.nn.functional as F
@@ -35,7 +37,7 @@ class ReIDExtractor:
         device: str = "",
     ):
         self.model_name = model_name
-        self.weights = weights
+        self.weights = self._resolve_weights_path(weights)
         self.input_size = input_size
         self.batch_size = batch_size
 
@@ -47,8 +49,77 @@ class ReIDExtractor:
         self.model = None
         self._build_model()
 
+    def _resolve_weights_path(self, weights: str = None) -> str:
+        """Resolve an explicit or model-default weights path."""
+        repo_root = Path(__file__).resolve().parents[2]
+
+        if weights:
+            candidates = [Path(weights)]
+            if not Path(weights).is_absolute():
+                candidates.append(repo_root / weights)
+            for candidate in candidates:
+                if candidate.is_file():
+                    return str(candidate.resolve())
+            return str((repo_root / weights).resolve()) if not Path(weights).is_absolute() else str(Path(weights))
+
+        default_weights = {
+            "osnet_x0_25": repo_root / "models" / "osnet_x0_25_msmt17.pth",
+            "osnet_x1_0": repo_root / "models" / "osnet_x1_0_msmt17.pth",
+        }
+        candidate = default_weights.get(self.model_name)
+        if candidate is not None and candidate.is_file():
+            return str(candidate.resolve())
+        return None
+
+    def _load_torchreid_weights(self, weights_path: str):
+        """Load a torchreid checkpoint while ignoring classifier shape mismatch."""
+        checkpoint = torch.load(weights_path, map_location="cpu")
+        if isinstance(checkpoint, dict):
+            if "state_dict" in checkpoint and isinstance(checkpoint["state_dict"], dict):
+                state_dict = checkpoint["state_dict"]
+            elif "model" in checkpoint and isinstance(checkpoint["model"], dict):
+                state_dict = checkpoint["model"]
+            else:
+                state_dict = checkpoint
+        else:
+            raise TypeError(f"Unsupported checkpoint type: {type(checkpoint).__name__}")
+
+        model_state = self.model.state_dict()
+        compatible_state = {}
+        skipped_keys = []
+
+        for key, value in state_dict.items():
+            if not hasattr(value, "shape"):
+                continue
+            clean_key = key.replace("module.", "", 1)
+            if clean_key in model_state and model_state[clean_key].shape == value.shape:
+                compatible_state[clean_key] = value
+            else:
+                skipped_keys.append(clean_key)
+
+        if not compatible_state:
+            raise RuntimeError(f"No compatible tensors found in checkpoint: {weights_path}")
+
+        incompatible = self.model.load_state_dict(compatible_state, strict=False)
+        logger.info(
+            f"Loaded torchreid weights from {weights_path} "
+            f"({len(compatible_state)} tensors, skipped {len(skipped_keys)})"
+        )
+        if incompatible.missing_keys:
+            logger.debug(f"Missing keys after partial load: {incompatible.missing_keys}")
+        if incompatible.unexpected_keys:
+            logger.debug(f"Unexpected keys after partial load: {incompatible.unexpected_keys}")
+
     def _build_model(self):
-        """Build the feature extraction model."""
+        """Build the feature extraction model.
+
+        The fallback to ImageNet ResNet18 exists only so unit tests and GUI
+        previews work without the heavy ``torchreid`` dependency. When the
+        fallback fires during real MOT evaluation the appearance features are
+        generic object features (not pedestrian Re-ID), which is enough to
+        silently drag DeepSORT's IDF1 below SORT — hence the loud warning
+        below. Install ``torchreid`` to use the OSNet MSMT17 checkpoint.
+        """
         try:
             import torchreid
             self.model = torchreid.models.build_model(
@@ -58,11 +129,24 @@ class ReIDExtractor:
                 pretrained=self.weights is None,
             )
             if self.weights is not None:
-                state_dict = torch.load(self.weights, map_location="cpu", weights_only=True)
-                self.model.load_state_dict(state_dict, strict=False)
-            logger.info(f"Loaded torchreid model: {self.model_name}")
+                self._load_torchreid_weights(self.weights)
+                logger.info(f"Loaded torchreid model: {self.model_name} ({self.weights})")
+            else:
+                logger.info(f"Loaded torchreid model: {self.model_name} (pretrained backbone)")
         except ImportError:
-            logger.warning("torchreid not available, using torchvision ResNet18 backbone")
+            if self.weights is not None and Path(self.weights).is_file():
+                logger.error(
+                    "torchreid is not installed, but OSNet weights were found at "
+                    f"{self.weights}. Falling back to torchvision ResNet18, which "
+                    "will NOT use those weights — DeepSORT's IDF1 will underperform. "
+                    "Run `pip install torchreid` to fix."
+                )
+            else:
+                logger.warning(
+                    "torchreid not available, using torchvision ResNet18 backbone. "
+                    "Re-ID features will be generic ImageNet features, not pedestrian "
+                    "Re-ID — install torchreid for paper-quality DeepSORT results."
+                )
             import torchvision.models as models
             resnet = models.resnet18(weights=models.ResNet18_Weights.DEFAULT)
             # Remove classifier, use as feature extractor

@@ -65,6 +65,7 @@ def main():
     parser.add_argument("--data-root", default="data/MOT17")
     parser.add_argument("--output-dir", default="outputs/exp3_detector_ablation")
     parser.add_argument("--reid-model", default="osnet_x0_25")
+    parser.add_argument("--reid-weights", default=None, help="Optional Re-ID checkpoint path")
     args = parser.parse_args()
 
     os.makedirs(args.output_dir, exist_ok=True)
@@ -73,15 +74,17 @@ def main():
         logger.error("No sequences found.")
         return
 
-    reid = ReIDExtractor(model_name=args.reid_model)
+    reid = ReIDExtractor(model_name=args.reid_model, weights=args.reid_weights)
     evaluator = MOTEvaluator()
 
-    # Detectors to compare
+    # Detectors to compare. YOLOv8 uses Ultralytics' default conf=0.25 rather
+    # than 0.5 — at 0.5 ~7k extra pedestrians are dropped on MOT17-train and
+    # the tracker is unfairly penalised with inflated FN.
     detector_configs = [
         {"name": "mot17_det", "confidence_threshold": 0.5, "nms_threshold": 0.4, "label": "MOT17-DET"},
-        {"name": "yolov8n", "confidence_threshold": 0.5, "nms_threshold": 0.4, "label": "YOLOv8-Nano"},
-        {"name": "yolov8s", "confidence_threshold": 0.5, "nms_threshold": 0.4, "label": "YOLOv8-Small"},
-        {"name": "yolov8m", "confidence_threshold": 0.5, "nms_threshold": 0.4, "label": "YOLOv8-Medium"},
+        {"name": "yolov8n", "confidence_threshold": 0.25, "nms_threshold": 0.45, "label": "YOLOv8-Nano"},
+        {"name": "yolov8s", "confidence_threshold": 0.25, "nms_threshold": 0.45, "label": "YOLOv8-Small"},
+        {"name": "yolov8m", "confidence_threshold": 0.25, "nms_threshold": 0.45, "label": "YOLOv8-Medium"},
     ]
 
     all_results = {}

@@ -22,6 +22,10 @@ Thumbs.db
 # Data (too large for git)
 data/MOT17/train/*/img1/
 data/MOT17/test/*/img1/
+data/MOT17_yolo/
+
+# YOLO training runs
+runs/
 
 # Model weights
 models/*.pt

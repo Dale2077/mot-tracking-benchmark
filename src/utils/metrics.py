@@ -7,6 +7,13 @@ import numpy as np
 from loguru import logger
 
 
+if not hasattr(np, "asfarray"):
+    def _asfarray_compat(array_like, dtype=float):
+        return np.asarray(array_like, dtype=dtype)
+
+    np.asfarray = _asfarray_compat
+
+
 class MOTEvaluator:
     """Evaluate tracking results against ground truth using MOTChallenge metrics.
 
@@ -181,7 +188,16 @@ class MOTEvaluator:
 
     @staticmethod
     def _load_mot_file(filepath: str, is_gt: bool = False) -> dict:
-        """Load a MOT-format file into a dict of frame_id -> list of entries."""
+        """Load a MOT-format file into a dict of frame_id -> list of entries.
+
+        MOT17 gt.txt columns (0-indexed):
+            0 frame, 1 id, 2 x, 3 y, 4 w, 5 h, 6 conf, 7 class, 8 visibility
+
+        For GT we follow the MOTChallenge convention:
+          - drop entries with ``conf == 0`` (marked "do not evaluate"),
+          - keep only ``class == 1`` (pedestrian),
+          - drop zero-visibility entries (fully occluded / outside frame).
+        """
         result = defaultdict(list)
         if not os.path.isfile(filepath):
             return result
@@ -196,9 +212,12 @@ class MOTEvaluator:
                 x, y, w, h = float(parts[2]), float(parts[3]), float(parts[4]), float(parts[5])
 
                 if is_gt and len(parts) > 7:
+                    conf_flag = float(parts[6]) if len(parts) > 6 else 1.0
                     cls = int(float(parts[7]))
                     vis = float(parts[8]) if len(parts) > 8 else 1.0
-                    if cls != 1 or vis <= 0:
+                    # MOT17: conf_flag==0 means the box should be ignored
+                    # during evaluation (distractor, reflection, crowd, etc.).
+                    if conf_flag <= 0 or cls != 1 or vis <= 0:
                         continue
 
                 result[frame_id].append([obj_id, x, y, w, h])

@@ -64,20 +64,14 @@ class Track:
     def update(self, kf, detection, feature=None):
         """Perform Kalman filter measurement update and optionally store feature.
 
-        Parameters
-        ----------
-        kf : KalmanFilter
-        detection : Detection
-        feature : ndarray or None
+        Feature gallery trimming is delegated to the tracker (``nn_budget`` in
+        DeepSORT) so an explicit ``None`` budget really means unlimited.
         """
         self.mean, self.covariance = kf.update(
             self.mean, self.covariance, detection.to_xyah()
         )
         if feature is not None:
             self.features.append(feature)
-            # Keep only the most recent features (nn_budget)
-            if len(self.features) > 100:
-                self.features = self.features[-100:]
         self.hits += 1
         self.time_since_update = 0
         if self.state == TrackState.Tentative and self.hits >= self._n_init:

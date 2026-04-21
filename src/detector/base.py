@@ -69,6 +69,7 @@ def build_detector(config: dict):
         from .yolov8_detector import YOLOv8Detector
         return YOLOv8Detector(
             model_name=name,
+            weights=config.get("weights"),
             confidence_threshold=config.get("confidence_threshold", 0.5),
             nms_threshold=config.get("nms_threshold", 0.4),
         )

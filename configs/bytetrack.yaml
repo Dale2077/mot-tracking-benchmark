@@ -8,7 +8,8 @@ tracker:
   second_iou_threshold: 0.5   # IoU threshold for second association
 
 detector:
-  name: "yolov8s"             # "mot17_det" | "yolov8n" | "yolov8s" | "yolov8m"
+  name: "yolov8m"             # "mot17_det" | "yolov8n" | "yolov8s" | "yolov8m"
+  weights: "models/yolov8m_mot17.pt"   # MOT17 fine-tuned weights
   confidence_threshold: 0.1   # lower threshold to get low-score detections
   nms_threshold: 0.4
 

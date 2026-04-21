@@ -72,6 +72,7 @@ def main():
     parser.add_argument("--detector", default="mot17_det", help="Detector: mot17_det|yolov8n|yolov8s|yolov8m")
     parser.add_argument("--output-dir", default="outputs/exp1_algorithm_compare")
     parser.add_argument("--reid-model", default="osnet_x0_25", help="Re-ID model for DeepSORT")
+    parser.add_argument("--reid-weights", default=None, help="Optional Re-ID checkpoint path")
     args = parser.parse_args()
 
     os.makedirs(args.output_dir, exist_ok=True)
@@ -82,8 +83,12 @@ def main():
         logger.error("No sequences found. Check --data-root.")
         return
 
-    # Prepare detector config
-    det_config = {"name": args.detector, "confidence_threshold": 0.5, "nms_threshold": 0.4}
+    # Prepare detector config. Use detector-appropriate defaults:
+    # MOT17 public detections are pre-thresholded, YOLOv8's standard conf is 0.25.
+    if args.detector.startswith("yolov8"):
+        det_config = {"name": args.detector, "confidence_threshold": 0.25, "nms_threshold": 0.45}
+    else:
+        det_config = {"name": args.detector, "confidence_threshold": 0.5, "nms_threshold": 0.4}
 
     # Prepare trackers
     trackers = {
@@ -93,7 +98,7 @@ def main():
     }
 
     # Re-ID extractor for DeepSORT
-    reid = ReIDExtractor(model_name=args.reid_model)
+    reid = ReIDExtractor(model_name=args.reid_model, weights=args.reid_weights)
 
     evaluator = MOTEvaluator()
     all_results = {name: [] for name in trackers}

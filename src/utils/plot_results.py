@@ -595,6 +595,7 @@ def generate_all_exp2_charts(
     ablation_a: List[dict],
     ablation_b: List[dict],
     ablation_c: List[dict],
+    ablation_d: List[dict],
     output_dir: str,
 ):
     """Generate all charts for Experiment 2.
@@ -604,6 +605,7 @@ def generate_all_exp2_charts(
     ablation_a : list - max_age results
     ablation_b : list - Re-ID on/off results
     ablation_c : list - max_cosine_distance results
+    ablation_d : list - nn_budget results
     output_dir : str
     """
     plot_dir = os.path.join(output_dir, "plots")
@@ -623,7 +625,12 @@ def generate_all_exp2_charts(
                            plot_dir, title="消融 C: max_cosine_distance 参数影响",
                            filename="ablation_c_cos_dist.png")
 
-    count = sum(1 for x in [ablation_a, ablation_b, ablation_c] if x)
+    if ablation_d:
+        plot_ablation_line(ablation_d, "nn_budget", ["MOTA", "IDF1", "IDSW"],
+                           plot_dir, title="消融 D: nn_budget 参数影响",
+                           filename="ablation_d_nn_budget.png")
+
+    count = sum(1 for x in [ablation_a, ablation_b, ablation_c, ablation_d] if x)
     logger.info(f"Generated {count} chart(s) for Experiment 2 in {plot_dir}")
 
 

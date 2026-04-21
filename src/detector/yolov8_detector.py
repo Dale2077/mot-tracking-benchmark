@@ -1,5 +1,7 @@
 """YOLOv8 detector wrapper using Ultralytics."""
 
+from pathlib import Path
+
 import numpy as np
 from loguru import logger
 
@@ -22,15 +24,18 @@ class YOLOv8Detector:
     def __init__(
         self,
         model_name: str = "yolov8s",
+        weights: str = None,
         confidence_threshold: float = 0.5,
         nms_threshold: float = 0.4,
         device: str = "",
     ):
         self.model_name = model_name
+        self.weights = weights
         self.confidence_threshold = confidence_threshold
         self.nms_threshold = nms_threshold
         self.device = device
         self.model = None
+        self._warned_missing_image = False
 
     def load(self, det_file: str = None):
         """Initialize the YOLOv8 model.
@@ -48,7 +53,32 @@ class YOLOv8Detector:
                 "Install with: pip install ultralytics"
             )
 
-        model_path = f"{self.model_name}.pt"
+        # Prefer explicit weights, then a locally fine-tuned MOT17 checkpoint,
+        # then the Ultralytics release identified by the model name.
+        repo_root = Path(__file__).resolve().parents[2]
+        model_path = None
+        if self.weights:
+            candidates = [Path(self.weights)]
+            if not Path(self.weights).is_absolute():
+                candidates.append(repo_root / self.weights)
+            for candidate in candidates:
+                if candidate.is_file():
+                    model_path = str(candidate.resolve())
+                    break
+            if model_path is None:
+                logger.warning(f"YOLO weights not found: {self.weights}; falling back to defaults")
+
+        if model_path is None:
+            fine_tuned = repo_root / "models" / f"{self.model_name}_mot17.pt"
+            if fine_tuned.is_file():
+                model_path = str(fine_tuned.resolve())
+            else:
+                base_pretrained = repo_root / "models" / f"{self.model_name}.pt"
+                if base_pretrained.is_file():
+                    model_path = str(base_pretrained.resolve())
+                else:
+                    model_path = f"{self.model_name}.pt"
+
         self.model = YOLO(model_path)
         if self.device:
             self.model.to(self.device)
@@ -71,7 +101,10 @@ class YOLOv8Detector:
         if self.model is None:
             raise RuntimeError("Model not loaded. Call .load() first.")
         if image is None:
-            raise ValueError("image is required for YOLOv8 detection")
+            if not self._warned_missing_image:
+                logger.warning("Input image is missing; returning no detections for missing YOLO frames")
+                self._warned_missing_image = True
+            return []
 
         results = self.model(
             image,
