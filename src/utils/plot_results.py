@@ -8,7 +8,7 @@ Generates publication-quality figures:
   - Metric correlation scatter plots
   - Track count over time curves
 
-All plots use a consistent academic style with Chinese + English labels.
+All plots use a consistent academic style with English labels.
 """
 
 import os
@@ -121,7 +121,7 @@ def plot_algorithm_comparison_bars(
         bars[best_idx].set_edgecolor("#333333")
         bars[best_idx].set_linewidth(2)
 
-    fig.suptitle("算法对比 — Algorithm Comparison", fontsize=14, fontweight="bold", y=1.02)
+    fig.suptitle("Algorithm Comparison", fontsize=14, fontweight="bold", y=1.02)
     plt.tight_layout()
     _save_fig(fig, os.path.join(output_dir, "algorithm_comparison_bars.png"))
 
@@ -166,7 +166,7 @@ def plot_algorithm_radar(
     ax.set_ylim(0, 1.15)
     ax.set_yticklabels([])
     ax.legend(loc="upper right", bbox_to_anchor=(1.3, 1.1))
-    ax.set_title("算法雷达图 — Algorithm Radar Chart", fontsize=14, fontweight="bold", pad=20)
+    ax.set_title("Algorithm Radar Chart", fontsize=14, fontweight="bold", pad=20)
 
     _save_fig(fig, os.path.join(output_dir, "algorithm_radar.png"))
 
@@ -212,7 +212,7 @@ def plot_per_sequence_comparison(
     ax.set_xticks(x)
     ax.set_xticklabels([s.replace("MOT17-", "") for s in sequences], rotation=45, ha="right")
     ax.set_ylabel(METRIC_LABELS.get(metric, metric))
-    ax.set_title(f"各序列 {metric} 对比 — Per-Sequence {metric}", fontsize=14, fontweight="bold")
+    ax.set_title(f"Per-Sequence {metric}", fontsize=14, fontweight="bold")
     ax.legend()
     plt.tight_layout()
     _save_fig(fig, os.path.join(output_dir, f"per_sequence_{metric.lower()}.png"))
@@ -360,7 +360,7 @@ def plot_detector_comparison(
     axes[0].set_xticks(x)
     axes[0].set_xticklabels(detectors)
     axes[0].set_ylabel("Score (%)")
-    axes[0].set_title("检测器消融 — 精度指标 (Accuracy Metrics)", fontsize=13, fontweight="bold")
+    axes[0].set_title("Detector Ablation — Accuracy Metrics", fontsize=13, fontweight="bold")
     axes[0].legend()
 
     # Bottom: error metrics (stacked)
@@ -373,7 +373,7 @@ def plot_detector_comparison(
         bottom += vals
 
     axes[1].set_ylabel("Count")
-    axes[1].set_title("检测器消融 — 错误指标 (Error Metrics)", fontsize=13, fontweight="bold")
+    axes[1].set_title("Detector Ablation — Error Metrics", fontsize=13, fontweight="bold")
     axes[1].legend()
 
     plt.tight_layout()
@@ -383,7 +383,7 @@ def plot_detector_comparison(
 def plot_fps_comparison(
     results: Dict[str, dict],
     output_dir: str,
-    title: str = "速度对比 — FPS Comparison",
+    title: str = "FPS Comparison",
     filename: str = "fps_comparison.png",
 ):
     """Horizontal bar chart comparing FPS.
@@ -446,7 +446,7 @@ def plot_track_count_over_time(
 
     ax.set_xlabel("Frame")
     ax.set_ylabel("Number of Targets")
-    ax.set_title(f"跟踪目标数变化 — Track Count Over Time {f'({seq_name})' if seq_name else ''}",
+    ax.set_title(f"Track Count Over Time {f'({seq_name})' if seq_name else ''}",
                  fontsize=13, fontweight="bold")
     ax.legend()
     plt.tight_layout()
@@ -515,7 +515,7 @@ def plot_metric_heatmap(
         ax.set_yticks(range(len(trackers)))
         ax.set_yticklabels(trackers)
         fig.colorbar(im, ax=ax, shrink=0.8)
-        ax.set_title(f"{metric} 热力图 — {METRIC_LABELS.get(metric, metric)} Heatmap",
+        ax.set_title(f"{METRIC_LABELS.get(metric, metric)} Heatmap",
                      fontsize=13, fontweight="bold")
         plt.tight_layout()
         _save_fig(fig, os.path.join(output_dir, f"heatmap_{metric.lower()}.png"))
@@ -537,7 +537,7 @@ def plot_error_pie(
     tracker_name : str
     filename : str
     """
-    labels = ["FP (误检)", "FN (漏检)", "IDSW (ID切换)"]
+    labels = ["FP (False Positives)", "FN (False Negatives)", "IDSW (ID Switches)"]
     values = [results.get("FP", 0), results.get("FN", 0), results.get("IDSW", 0)]
     colors = ["#C44E52", "#937860", "#4C72B0"]
 
@@ -552,7 +552,7 @@ def plot_error_pie(
     for autotext in autotexts:
         autotext.set_fontweight("bold")
 
-    title = f"错误分布 — Error Breakdown"
+    title = f"Error Breakdown"
     if tracker_name:
         title += f" ({tracker_name})"
     ax.set_title(title, fontsize=14, fontweight="bold")
@@ -612,22 +612,22 @@ def generate_all_exp2_charts(
 
     if ablation_a:
         plot_ablation_line(ablation_a, "max_age", ["MOTA", "IDF1", "IDSW"],
-                           plot_dir, title="消融 A: max_age 参数影响",
+                           plot_dir, title="Ablation A: Effect of max_age",
                            filename="ablation_a_max_age.png")
 
     if ablation_b:
         plot_ablation_grouped_bar(ablation_b, "Re-ID", ["MOTA", "IDF1"],
-                                  plot_dir, title="消融 B: Re-ID 特征开关",
+                                  plot_dir, title="Ablation B: Re-ID Feature On/Off",
                                   filename="ablation_b_reid.png")
 
     if ablation_c:
         plot_ablation_line(ablation_c, "cos_dist", ["MOTA", "IDF1", "IDSW"],
-                           plot_dir, title="消融 C: max_cosine_distance 参数影响",
+                           plot_dir, title="Ablation C: Effect of max_cosine_distance",
                            filename="ablation_c_cos_dist.png")
 
     if ablation_d:
         plot_ablation_line(ablation_d, "nn_budget", ["MOTA", "IDF1", "IDSW"],
-                           plot_dir, title="消融 D: nn_budget 参数影响",
+                           plot_dir, title="Ablation D: Effect of nn_budget",
                            filename="ablation_d_nn_budget.png")
 
     count = sum(1 for x in [ablation_a, ablation_b, ablation_c, ablation_d] if x)
@@ -650,7 +650,7 @@ def generate_all_exp3_charts(
 
     plot_detector_comparison(results, plot_dir)
     plot_fps_comparison(results, plot_dir,
-                        title="检测器速度对比 — Detector FPS Comparison",
+                        title="Detector FPS Comparison",
                         filename="detector_fps.png")
 
     logger.info(f"Generated 2 charts for Experiment 3 in {plot_dir}")
