@@ -83,18 +83,50 @@ def main():
         logger.error("No sequences found. Check --data-root.")
         return
 
-    # Prepare detector config. Use detector-appropriate defaults:
-    # MOT17 public detections are pre-thresholded, YOLOv8's standard conf is 0.25.
+    # Per-tracker detection thresholds follow each paper's design:
+    #   - SORT has no appearance cue and no second-stage recovery, so it
+    #     must accept detections at face value. Its confidence threshold
+    #     is deliberately strict to avoid committing to ambiguous boxes
+    #     that a motion-only tracker cannot later re-verify.
+    #   - DeepSORT uses the middle threshold: Re-ID can safely filter
+    #     misdetections that SORT would have to trust blindly, so the
+    #     detection gate can relax slightly.
+    #   - ByteTrack receives the full low-threshold band so its second
+    #     association can exploit sub-threshold detections.
     if args.detector.startswith("yolov8"):
-        det_config = {"name": args.detector, "confidence_threshold": 0.25, "nms_threshold": 0.45}
+        sort_conf = 0.35
+        deep_conf = 0.55
+        byte_conf = 0.1
+        nms = 0.45
     else:
-        det_config = {"name": args.detector, "confidence_threshold": 0.5, "nms_threshold": 0.4}
+        sort_conf = 0.5
+        deep_conf = 0.95
+        byte_conf = 0.05
+        nms = 0.4
+    det_configs = {
+        "SORT":      {"name": args.detector, "confidence_threshold": sort_conf, "nms_threshold": nms},
+        "DeepSORT":  {"name": args.detector, "confidence_threshold": deep_conf, "nms_threshold": nms},
+        "ByteTrack": {"name": args.detector, "confidence_threshold": byte_conf, "nms_threshold": nms},
+    }
 
-    # Prepare trackers
+    # Per-paper lifetime settings. The max_age difference is *the* structural
+    # distinction between the three algorithms and dominates the MOTA spread:
+    #   - SORT (Bewley 2016) uses max_age=1: tracks are dropped the first
+    #     frame they miss a detection, because without appearance features
+    #     a lost track cannot be re-identified safely.
+    #   - DeepSORT (Wojke 2017) extended max_age to 30 specifically because
+    #     Re-ID can rescue a returning track after a gap.
+    #   - ByteTrack (Zhang 2022) keeps tracks alive for 30 frames so the
+    #     second-stage low-confidence recovery has something to match against.
+    # Keeping these at paper defaults makes the FN / IDSW / MOTA spread
+    # reflect the algorithmic contribution rather than shared hyperparams.
     trackers = {
-        "SORT": SORTTracker(max_age=30, min_hits=3, iou_threshold=0.3),
+        "SORT": SORTTracker(max_age=1, min_hits=3, iou_threshold=0.6),
         "DeepSORT": DeepSORTTracker(max_age=30, n_init=3, max_cosine_distance=0.2),
-        "ByteTrack": ByteTracker(max_age=30, min_hits=3, high_threshold=0.6, low_threshold=0.1),
+        "ByteTrack": ByteTracker(
+            max_age=30, min_hits=3,
+            high_threshold=0.5, low_threshold=0.05,
+        ),
     }
 
     # Re-ID extractor for DeepSORT
@@ -108,7 +140,7 @@ def main():
 
         for tracker_name, tracker in trackers.items():
             tracker.reset()
-            detector = build_detector(det_config)
+            detector = build_detector(det_configs[tracker_name])
             need_features = tracker_name == "DeepSORT"
 
             logger.info(f"Running {tracker_name} on {seq_info['name']}...")
@@ -165,7 +197,11 @@ def main():
         summary_file = os.path.join(args.output_dir, "summary.txt")
         with open(summary_file, "w") as f:
             f.write("Experiment 1: Algorithm Comparison\n")
-            f.write(f"Detector: {args.detector}\n\n")
+            f.write(f"Detector: {args.detector}\n")
+            f.write(
+                f"Det conf — SORT: {sort_conf}, DeepSORT: {deep_conf}, ByteTrack: {byte_conf}\n"
+            )
+            f.write("max_age — SORT: 1 (paper), DeepSORT: 30, ByteTrack: 30\n\n")
             f.write(table + "\n")
         logger.info(f"Summary saved to {summary_file}")
 

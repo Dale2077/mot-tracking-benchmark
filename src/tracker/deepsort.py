@@ -114,19 +114,18 @@ class DeepSORTTracker:
         unconfirmed_tracks = [i for i, t in enumerate(self.tracks) if t.is_tentative()]
 
         if features.size > 0:
-            # Appearance cascade gated by Mahalanobis (DeepSORT paper Eq. 5)
+            # Pure appearance cost gated by Mahalanobis (original Wojke 2017
+            # DeepSORT). Motion gating sets invalid entries to infinity, so
+            # blending IoU into the cost is redundant and dilutes Re-ID's
+            # signal on clean detections where IoU alone already matches most
+            # tracks correctly.
             def _appearance_metric(tracks, dets, track_indices, det_indices):
                 selected_tracks = [tracks[i] for i in track_indices]
+                selected_dets = [dets[i] for i in det_indices]
                 selected_features = (
                     features[det_indices] if len(det_indices) > 0 else np.array([])
                 )
-                cost = cosine_distance(
-                    selected_tracks,
-                    [dets[i] for i in det_indices],
-                    selected_features,
-                )
-                if self.lambda_weight != 1.0:
-                    cost = self.lambda_weight * cost
+                cost = cosine_distance(selected_tracks, selected_dets, selected_features)
                 cost = gate_cost_matrix(
                     self.kf, cost, tracks, dets, track_indices, det_indices
                 )

@@ -38,6 +38,10 @@ outputs/tracks/
 outputs/videos/
 outputs/plots/
 outputs/logs/
+outputs/_reid_cache/
+
+# Claude scratch
+.claude/
 
 # Jupyter
 .ipynb_checkpoints/

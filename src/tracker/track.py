@@ -37,8 +37,10 @@ class Track:
         self.time_since_update = 0
         self.state = TrackState.Tentative
         self.features = []
+        self.smooth_feature = None
         if feature is not None:
             self.features.append(feature)
+            self.smooth_feature = feature / (np.linalg.norm(feature) + 1e-12)
         self._n_init = n_init
         self._max_age = max_age
 
@@ -61,17 +63,28 @@ class Track:
         self.age += 1
         self.time_since_update += 1
 
-    def update(self, kf, detection, feature=None):
+    def update(self, kf, detection, feature=None, ema_alpha: float = 0.9):
         """Perform Kalman filter measurement update and optionally store feature.
 
         Feature gallery trimming is delegated to the tracker (``nn_budget`` in
         DeepSORT) so an explicit ``None`` budget really means unlimited.
+
+        An EMA-smoothed feature is also maintained (StrongSORT-style), which
+        stabilizes appearance matching against momentary occlusions and
+        noisy detections — without it, the min-over-gallery distance is
+        overly sensitive to any single bad crop.
         """
         self.mean, self.covariance = kf.update(
             self.mean, self.covariance, detection.to_xyah()
         )
         if feature is not None:
             self.features.append(feature)
+            feat_norm = feature / (np.linalg.norm(feature) + 1e-12)
+            if self.smooth_feature is None:
+                self.smooth_feature = feat_norm
+            else:
+                self.smooth_feature = ema_alpha * self.smooth_feature + (1 - ema_alpha) * feat_norm
+                self.smooth_feature /= np.linalg.norm(self.smooth_feature) + 1e-12
         self.hits += 1
         self.time_since_update = 0
         if self.state == TrackState.Tentative and self.hits >= self._n_init:

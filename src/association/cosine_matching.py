@@ -62,10 +62,15 @@ def cosine_distance(tracks, detections, features: np.ndarray) -> np.ndarray:
     det_features = features
 
     for i, track in enumerate(tracks):
-        if len(track.features) == 0:
+        # Prefer EMA-smoothed feature (StrongSORT) — more stable than
+        # min-over-gallery when the gallery contains bad crops.
+        if getattr(track, "smooth_feature", None) is not None:
+            track_features = np.asarray(track.smooth_feature).reshape(1, -1)
+        elif len(track.features) > 0:
+            track_features = np.array(track.features)
+        else:
             cost_matrix[i, :] = 1e5
             continue
-        track_features = np.array(track.features)
         distances = _cosine_distance(track_features, det_features)
         cost_matrix[i, :] = distances.min(axis=0)
 
