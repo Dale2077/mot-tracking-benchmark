@@ -35,6 +35,7 @@ from src.detector.base import build_detector
 from src.tracker.sort import SORTTracker
 from src.tracker.deepsort import DeepSORTTracker
 from src.tracker.bytetrack import ByteTracker
+from src.tracker.strongsort import StrongSORTTracker
 from src.reid.feature_extractor import ReIDExtractor
 from src.utils.io import load_config, load_sequences, save_tracks, get_image_path
 from src.utils.visualization import Visualizer
@@ -50,6 +51,8 @@ def build_tracker(config: dict):
         return DeepSORTTracker.from_config(config)
     elif name == "ByteTrack":
         return ByteTracker.from_config(config)
+    elif name == "StrongSORT":
+        return StrongSORTTracker.from_config(config)
     else:
         raise ValueError(f"Unknown tracker: {name}")
 
@@ -81,7 +84,7 @@ def cmd_track(args):
     detector = build_detector(config["detector"])
     tracker = build_tracker(config)
 
-    need_reid = config["tracker"]["name"] == "DeepSORT"
+    need_reid = config["tracker"]["name"] in ("DeepSORT", "StrongSORT")
     reid = None
     if need_reid and "reid" in config:
         reid = ReIDExtractor(
@@ -126,7 +129,7 @@ def cmd_track(args):
                 bboxes = np.array([d.tlbr for d in detections])
                 features = reid.extract(image, bboxes)
 
-            if isinstance(tracker, DeepSORTTracker):
+            if isinstance(tracker, (DeepSORTTracker, StrongSORTTracker)):
                 outputs = tracker.update(detections, features=features)
             else:
                 outputs = tracker.update(detections)
@@ -209,6 +212,13 @@ _TRACKER_SPECS = {
                                   high_threshold=0.6, low_threshold=0.1),
         conf_filter=0.0,
         needs_reid=False,
+    ),
+    "StrongSORT": dict(
+        build=lambda: StrongSORTTracker(max_age=30, n_init=3,
+                                        max_cosine_distance=0.2,
+                                        ema_alpha=0.9, nsa_kalman=True),
+        conf_filter=0.25,
+        needs_reid=True,
     ),
 }
 
@@ -369,9 +379,10 @@ def cmd_video(args):
     from src.utils.video import list_videos
 
     if args.compare:
-        tracker_names = ["SORT", "DeepSORT", "ByteTrack"]
+        tracker_names = ["SORT", "DeepSORT", "ByteTrack", "StrongSORT"]
     else:
-        tracker_map = {"sort": "SORT", "deepsort": "DeepSORT", "bytetrack": "ByteTrack"}
+        tracker_map = {"sort": "SORT", "deepsort": "DeepSORT", "bytetrack": "ByteTrack",
+                       "strongsort": "StrongSORT"}
         name = tracker_map.get(args.tracker.lower())
         if name is None:
             logger.error(f"Unknown tracker: {args.tracker}. "
@@ -437,7 +448,7 @@ def main():
     p_video.add_argument("--input", default="data/videos",
                          help="Video file or directory (default: data/videos)")
     p_video.add_argument("--tracker", default="deepsort",
-                         choices=["sort", "deepsort", "bytetrack"],
+                         choices=["sort", "deepsort", "bytetrack", "strongsort"],
                          help="Tracker to run when --compare is not set")
     p_video.add_argument("--compare", action="store_true",
                          help="Run all three trackers and save a side-by-side comparison video")

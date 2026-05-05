@@ -16,7 +16,7 @@
 ## 项目结构
 
 ```
-DeepSORT-MOT-Claude/
+DeepSORT-MOT/
 ├── README.md
 ├── requirements.txt
 ├── configs/                    # 配置文件

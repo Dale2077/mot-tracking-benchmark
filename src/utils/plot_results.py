@@ -46,6 +46,7 @@ TRACKER_COLORS = {
     "SORT": "#4C72B0",
     "DeepSORT": "#DD8452",
     "ByteTrack": "#55A868",
+    "StrongSORT": "#C44E52",
 }
 
 METRIC_LABELS = {

@@ -25,6 +25,7 @@ from src.detector.base import build_detector
 from src.tracker.sort import SORTTracker
 from src.tracker.deepsort import DeepSORTTracker
 from src.tracker.bytetrack import ByteTracker
+from src.tracker.strongsort import StrongSORTTracker
 from src.reid.feature_extractor import ReIDExtractor
 from src.utils.io import load_config, load_sequences, save_tracks, get_image_path
 from src.utils.metrics import MOTEvaluator
@@ -97,16 +98,19 @@ def main():
         sort_conf = 0.35
         deep_conf = 0.55
         byte_conf = 0.1
+        strong_conf = 0.55
         nms = 0.45
     else:
         sort_conf = 0.5
         deep_conf = 0.95
         byte_conf = 0.05
+        strong_conf = 0.95
         nms = 0.4
     det_configs = {
-        "SORT":      {"name": args.detector, "confidence_threshold": sort_conf, "nms_threshold": nms},
-        "DeepSORT":  {"name": args.detector, "confidence_threshold": deep_conf, "nms_threshold": nms},
-        "ByteTrack": {"name": args.detector, "confidence_threshold": byte_conf, "nms_threshold": nms},
+        "SORT":       {"name": args.detector, "confidence_threshold": sort_conf, "nms_threshold": nms},
+        "DeepSORT":   {"name": args.detector, "confidence_threshold": deep_conf, "nms_threshold": nms},
+        "ByteTrack":  {"name": args.detector, "confidence_threshold": byte_conf, "nms_threshold": nms},
+        "StrongSORT": {"name": args.detector, "confidence_threshold": strong_conf, "nms_threshold": nms},
     }
 
     # Per-paper lifetime settings. The max_age difference is *the* structural
@@ -127,6 +131,10 @@ def main():
             max_age=30, min_hits=3,
             high_threshold=0.5, low_threshold=0.05,
         ),
+        "StrongSORT": StrongSORTTracker(
+            max_age=30, n_init=3, max_cosine_distance=0.2,
+            ema_alpha=0.9, nsa_kalman=True,
+        ),
     }
 
     # Re-ID extractor for DeepSORT
@@ -141,7 +149,7 @@ def main():
         for tracker_name, tracker in trackers.items():
             tracker.reset()
             detector = build_detector(det_configs[tracker_name])
-            need_features = tracker_name == "DeepSORT"
+            need_features = tracker_name in ("DeepSORT", "StrongSORT")
 
             logger.info(f"Running {tracker_name} on {seq_info['name']}...")
             tracks_per_frame, elapsed = run_tracker_on_sequence(
@@ -199,9 +207,10 @@ def main():
             f.write("Experiment 1: Algorithm Comparison\n")
             f.write(f"Detector: {args.detector}\n")
             f.write(
-                f"Det conf — SORT: {sort_conf}, DeepSORT: {deep_conf}, ByteTrack: {byte_conf}\n"
+                f"Det conf — SORT: {sort_conf}, DeepSORT: {deep_conf}, "
+                f"ByteTrack: {byte_conf}, StrongSORT: {strong_conf}\n"
             )
-            f.write("max_age — SORT: 1 (paper), DeepSORT: 30, ByteTrack: 30\n\n")
+            f.write("max_age — SORT: 1 (paper), DeepSORT: 30, ByteTrack: 30, StrongSORT: 30\n\n")
             f.write(table + "\n")
         logger.info(f"Summary saved to {summary_file}")
 

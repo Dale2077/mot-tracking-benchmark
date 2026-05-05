@@ -4,11 +4,12 @@ GUI application for multi-object tracking visualization.
 Built with PySide6, supports:
   - Sequence selection from MOT17 / MOT20 datasets (quick switch)
   - Raw video-file mode (data/videos/*.mp4) via YOLO detector
-  - Tracker selection (SORT / DeepSORT / ByteTrack)
+  - Tracker selection (SORT / DeepSORT / ByteTrack / StrongSORT)
   - Detector selection (MOT public det / YOLOv8 variants)
   - Real-time playback with tracking overlay
   - Play / Pause / Step / Speed control
   - Export tracked video
+  - Modern dark-theme UI with card-style panels and accent colors
 """
 
 import os
@@ -26,26 +27,293 @@ from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
     QPushButton, QComboBox, QLabel, QSlider, QFileDialog, QGroupBox,
     QStatusBar, QSpinBox, QCheckBox, QSplitter, QProgressBar,
+    QFrame, QSizePolicy, QGraphicsDropShadowEffect,
 )
-from PySide6.QtCore import Qt, QTimer, Signal
-from PySide6.QtGui import QImage, QPixmap, QFont
+from PySide6.QtCore import Qt, QTimer, Signal, QSize
+from PySide6.QtGui import QImage, QPixmap, QFont, QColor, QPalette, QLinearGradient, QIcon
 
 from src.detector.base import build_detector
 from src.tracker.sort import SORTTracker
 from src.tracker.deepsort import DeepSORTTracker
 from src.tracker.bytetrack import ByteTracker
+from src.tracker.strongsort import StrongSORTTracker
 from src.reid.feature_extractor import ReIDExtractor
 from src.utils.io import load_sequences, get_image_path
 from src.utils.visualization import Visualizer, get_color
 
 
-class TrackingWorker:
-    """Manages tracking state for the GUI.
+# ─── Global QSS Stylesheet ───────────────────────────────────────────
+STYLESHEET = """
+/* ── Global ────────────────────────────────────────────── */
+QMainWindow {
+    background-color: #1a1b2e;
+}
+QWidget {
+    color: #e0e0e0;
+    font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", "Helvetica Neue", sans-serif;
+    font-size: 13px;
+}
 
-    Supports two source types via ``seq_info["source"]``:
-      * "mot" (default): frame directory + public detections (MOT17/MOT20 style)
-      * "video": raw video file processed on the fly with a YOLO detector
-    """
+/* ── Card-style Group Boxes ────────────────────────────── */
+QGroupBox {
+    background-color: #232440;
+    border: 1px solid #3a3b5c;
+    border-radius: 10px;
+    margin-top: 14px;
+    padding: 16px 12px 12px 12px;
+    font-weight: bold;
+    font-size: 13px;
+}
+QGroupBox::title {
+    subcontrol-origin: margin;
+    subcontrol-position: top left;
+    padding: 2px 12px;
+    background-color: #2d2e50;
+    border-radius: 6px;
+    color: #8b8dff;
+    font-size: 12px;
+}
+
+/* ── Buttons ───────────────────────────────────────────── */
+QPushButton {
+    background-color: #2d2e50;
+    border: 1px solid #3a3b5c;
+    border-radius: 8px;
+    padding: 8px 14px;
+    color: #e0e0e0;
+    font-weight: 600;
+    font-size: 12px;
+    min-height: 20px;
+}
+QPushButton:hover {
+    background-color: #3d3e60;
+    border-color: #6c6dff;
+}
+QPushButton:pressed {
+    background-color: #4a4b70;
+}
+QPushButton:disabled {
+    background-color: #1e1f35;
+    color: #555;
+    border-color: #2a2b45;
+}
+
+/* Accent buttons */
+QPushButton#btnStart {
+    background-color: #5b5dff;
+    border: none;
+    color: white;
+    font-size: 13px;
+}
+QPushButton#btnStart:hover {
+    background-color: #6e70ff;
+}
+QPushButton#btnStart:pressed {
+    background-color: #4a4cdd;
+}
+
+QPushButton#btnExport {
+    background-color: #2ea87a;
+    border: none;
+    color: white;
+}
+QPushButton#btnExport:hover {
+    background-color: #38c28e;
+}
+
+/* Dataset quick-switch buttons */
+QPushButton#btnMot17, QPushButton#btnMot20 {
+    background-color: #3d2e60;
+    border: 1px solid #5a4b8c;
+    min-width: 60px;
+}
+QPushButton#btnMot17:hover, QPushButton#btnMot20:hover {
+    background-color: #4d3e70;
+    border-color: #8b7dff;
+}
+
+QPushButton#btnVideo {
+    background-color: #2e4060;
+    border: 1px solid #4b6a8c;
+}
+QPushButton#btnVideo:hover {
+    background-color: #3e5070;
+    border-color: #7da0ff;
+}
+
+/* ── ComboBox ──────────────────────────────────────────── */
+QComboBox {
+    background-color: #2d2e50;
+    border: 1px solid #3a3b5c;
+    border-radius: 6px;
+    padding: 6px 10px;
+    min-height: 22px;
+    color: #e0e0e0;
+}
+QComboBox:hover {
+    border-color: #6c6dff;
+}
+QComboBox::drop-down {
+    border: none;
+    width: 24px;
+}
+QComboBox::down-arrow {
+    image: none;
+    border-left: 5px solid transparent;
+    border-right: 5px solid transparent;
+    border-top: 6px solid #8b8dff;
+    margin-right: 8px;
+}
+QComboBox QAbstractItemView {
+    background-color: #2d2e50;
+    border: 1px solid #3a3b5c;
+    selection-background-color: #5b5dff;
+    color: #e0e0e0;
+    border-radius: 6px;
+    padding: 4px;
+}
+
+/* ── CheckBox ──────────────────────────────────────────── */
+QCheckBox {
+    spacing: 8px;
+    color: #c0c0c0;
+}
+QCheckBox::indicator {
+    width: 18px;
+    height: 18px;
+    border-radius: 4px;
+    border: 2px solid #4a4b6c;
+    background-color: #1e1f35;
+}
+QCheckBox::indicator:checked {
+    background-color: #5b5dff;
+    border-color: #5b5dff;
+}
+QCheckBox::indicator:hover {
+    border-color: #6c6dff;
+}
+
+/* ── SpinBox ───────────────────────────────────────────── */
+QSpinBox {
+    background-color: #2d2e50;
+    border: 1px solid #3a3b5c;
+    border-radius: 6px;
+    padding: 4px 8px;
+    color: #e0e0e0;
+    min-height: 22px;
+}
+QSpinBox:hover {
+    border-color: #6c6dff;
+}
+QSpinBox::up-button, QSpinBox::down-button {
+    background-color: #3a3b5c;
+    border: none;
+    width: 20px;
+    border-radius: 3px;
+}
+QSpinBox::up-button:hover, QSpinBox::down-button:hover {
+    background-color: #5b5dff;
+}
+
+/* ── Slider ────────────────────────────────────────────── */
+QSlider::groove:horizontal {
+    height: 6px;
+    background: #2d2e50;
+    border-radius: 3px;
+}
+QSlider::handle:horizontal {
+    background: #5b5dff;
+    width: 16px;
+    height: 16px;
+    margin: -5px 0;
+    border-radius: 8px;
+}
+QSlider::handle:horizontal:hover {
+    background: #7b7dff;
+}
+QSlider::sub-page:horizontal {
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
+        stop:0 #5b5dff, stop:1 #8b8dff);
+    border-radius: 3px;
+}
+
+/* ── Progress Bar ──────────────────────────────────────── */
+QProgressBar {
+    background-color: #2d2e50;
+    border: none;
+    border-radius: 5px;
+    text-align: center;
+    color: white;
+    font-size: 11px;
+    height: 10px;
+}
+QProgressBar::chunk {
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
+        stop:0 #5b5dff, stop:1 #2ea87a);
+    border-radius: 5px;
+}
+
+/* ── Status Bar ────────────────────────────────────────── */
+QStatusBar {
+    background-color: #12132a;
+    color: #8b8dff;
+    font-size: 12px;
+    border-top: 1px solid #2a2b45;
+    padding: 4px;
+}
+
+/* ── Labels ────────────────────────────────────────────── */
+QLabel#titleLabel {
+    font-size: 18px;
+    font-weight: bold;
+    color: #ffffff;
+    padding: 4px 0;
+}
+QLabel#subtitleLabel {
+    font-size: 11px;
+    color: #6c6d8c;
+    padding: 0 0 4px 0;
+}
+QLabel#imageLabel {
+    background-color: #12132a;
+    border: 2px solid #2a2b45;
+    border-radius: 12px;
+}
+QLabel#infoLabel {
+    font-family: "JetBrains Mono", "Cascadia Code", "Consolas", monospace;
+    font-size: 12px;
+    color: #8b8dff;
+    background-color: #1a1b30;
+    border-radius: 6px;
+    padding: 6px 10px;
+}
+QLabel#frameLabel {
+    font-size: 12px;
+    color: #aaa;
+}
+QLabel#sectionLabel {
+    font-size: 11px;
+    color: #7a7b9c;
+    font-weight: 600;
+    padding-top: 2px;
+}
+QLabel#dataPathLabel {
+    font-size: 11px;
+    color: #6c6d8c;
+    padding: 2px 0;
+}
+
+/* ── Separator ─────────────────────────────────────────── */
+QFrame#separator {
+    background-color: #2a2b45;
+    max-height: 1px;
+    margin: 4px 0;
+}
+"""
+
+
+class TrackingWorker:
+    """Manages tracking state for the GUI."""
 
     def __init__(self):
         self.tracker = None
@@ -56,7 +324,7 @@ class TrackingWorker:
         self.current_frame = 0
         self.tracks_cache = {}
         self._cap = None
-        self._cap_pos = 0  # next frame_id the capture will return
+        self._cap_pos = 0
 
     def setup(self, tracker_name, detector_name, seq_info, use_reid=True):
         """Initialize tracker, detector, and sequence."""
@@ -67,16 +335,14 @@ class TrackingWorker:
 
         source = seq_info.get("source", "mot")
 
-        # Build detector (video mode forces YOLO since no public det exists).
         if source == "video":
-            # Use a permissive conf so ByteTrack-like low-score recovery still works.
             det_config = {
                 "name": detector_name if detector_name.startswith("yolov8") else "yolov8m",
                 "confidence_threshold": 0.1 if tracker_name == "ByteTrack" else 0.25,
                 "nms_threshold": 0.45,
             }
             self.detector = build_detector(det_config)
-            self.detector.load()  # YOLO ignores the argument
+            self.detector.load()
             self._cap = cv2.VideoCapture(seq_info["video_path"])
             self._cap_pos = 1
         else:
@@ -88,7 +354,6 @@ class TrackingWorker:
             self.detector = build_detector(det_config)
             self.detector.load(seq_info["det_file"])
 
-        # Build tracker
         if tracker_name == "SORT":
             self.tracker = SORTTracker(max_age=30, min_hits=3, iou_threshold=0.3)
         elif tracker_name == "DeepSORT":
@@ -97,6 +362,13 @@ class TrackingWorker:
                 self.reid = ReIDExtractor(model_name="osnet_x0_25")
         elif tracker_name == "ByteTrack":
             self.tracker = ByteTracker(max_age=30, min_hits=3, high_threshold=0.6)
+        elif tracker_name == "StrongSORT":
+            self.tracker = StrongSORTTracker(
+                max_age=30, n_init=3, max_cosine_distance=0.2,
+                ema_alpha=0.9, nsa_kalman=True,
+            )
+            if use_reid:
+                self.reid = ReIDExtractor(model_name="osnet_x0_25")
 
         self.visualizer = Visualizer(
             im_width=seq_info["im_width"],
@@ -104,13 +376,10 @@ class TrackingWorker:
         )
 
     def _read_frame(self, frame_id):
-        """Fetch the image for ``frame_id`` from the active source."""
         source = self.seq_info.get("source", "mot")
         if source == "video":
             if self._cap is None:
                 return None
-            # Seek only when the requested frame isn't the next one — seeking
-            # is expensive on many codecs, so sequential playback stays fast.
             if frame_id != self._cap_pos:
                 self._cap.set(cv2.CAP_PROP_POS_FRAMES, frame_id - 1)
                 self._cap_pos = frame_id
@@ -139,13 +408,13 @@ class TrackingWorker:
         features = None
         if (
             self.reid is not None
-            and isinstance(self.tracker, DeepSORTTracker)
+            and isinstance(self.tracker, (DeepSORTTracker, StrongSORTTracker))
             and len(detections) > 0
         ):
             bboxes = np.array([d.tlbr for d in detections])
             features = self.reid.extract(image, bboxes)
 
-        if isinstance(self.tracker, DeepSORTTracker):
+        if isinstance(self.tracker, (DeepSORTTracker, StrongSORTTracker)):
             tracks = self.tracker.update(detections, features=features)
         else:
             tracks = self.tracker.update(detections)
@@ -169,13 +438,22 @@ class TrackingWorker:
             self._cap_pos = 0
 
 
+def _make_separator():
+    """Create a horizontal separator line."""
+    sep = QFrame()
+    sep.setObjectName("separator")
+    sep.setFrameShape(QFrame.HLine)
+    sep.setFixedHeight(1)
+    return sep
+
+
 class MainWindow(QMainWindow):
     """Main GUI window for MOT visualization."""
 
     def __init__(self):
         super().__init__()
         self.setWindowTitle("Multi-Object Tracking System")
-        self.setMinimumSize(1280, 800)
+        self.setMinimumSize(1360, 860)
 
         self.worker = TrackingWorker()
         self.sequences = []
@@ -191,22 +469,37 @@ class MainWindow(QMainWindow):
         central = QWidget()
         self.setCentralWidget(central)
         main_layout = QHBoxLayout(central)
+        main_layout.setContentsMargins(12, 12, 12, 12)
+        main_layout.setSpacing(12)
 
-        # Left panel: controls
+        # ═══ Left panel ═══
         left_panel = QVBoxLayout()
-        left_panel.setMaximumWidth(320)
+        left_panel.setSpacing(8)
 
-        # Dataset group
-        dataset_group = QGroupBox("数据集")
+        # Title area
+        title_label = QLabel("MOT 跟踪系统")
+        title_label.setObjectName("titleLabel")
+        subtitle_label = QLabel("Multi-Object Tracking Visualization Platform")
+        subtitle_label.setObjectName("subtitleLabel")
+        left_panel.addWidget(title_label)
+        left_panel.addWidget(subtitle_label)
+        left_panel.addWidget(_make_separator())
+
+        # ── Dataset card ──
+        dataset_group = QGroupBox("  数据集")
         dataset_layout = QVBoxLayout(dataset_group)
+        dataset_layout.setSpacing(8)
 
-        # Quick-switch row: MOT17 / MOT20 / 视频文件
         quick_row = QHBoxLayout()
+        quick_row.setSpacing(6)
         self.btn_mot17 = QPushButton("MOT17")
+        self.btn_mot17.setObjectName("btnMot17")
         self.btn_mot17.clicked.connect(lambda: self._use_dataset("data/MOT17"))
         self.btn_mot20 = QPushButton("MOT20")
+        self.btn_mot20.setObjectName("btnMot20")
         self.btn_mot20.clicked.connect(lambda: self._use_dataset("data/MOT20"))
         self.btn_load_video = QPushButton("视频文件...")
+        self.btn_load_video.setObjectName("btnVideo")
         self.btn_load_video.clicked.connect(self._load_video)
         quick_row.addWidget(self.btn_mot17)
         quick_row.addWidget(self.btn_mot20)
@@ -214,77 +507,106 @@ class MainWindow(QMainWindow):
         dataset_layout.addLayout(quick_row)
 
         self.data_root_label = QLabel("data/MOT17")
+        self.data_root_label.setObjectName("dataPathLabel")
         self.data_root_label.setWordWrap(True)
         self.btn_browse = QPushButton("浏览 MOT 根目录...")
         self.btn_browse.clicked.connect(self._browse_data)
+
+        section_seq = QLabel("序列 / 视频")
+        section_seq.setObjectName("sectionLabel")
         self.combo_sequence = QComboBox()
         self.combo_sequence.currentIndexChanged.connect(self._on_sequence_changed)
-        dataset_layout.addWidget(QLabel("当前数据路径:"))
+
         dataset_layout.addWidget(self.data_root_label)
         dataset_layout.addWidget(self.btn_browse)
-        dataset_layout.addWidget(QLabel("序列 / 视频:"))
+        dataset_layout.addWidget(section_seq)
         dataset_layout.addWidget(self.combo_sequence)
         left_panel.addWidget(dataset_group)
 
-        # Tracker group
-        tracker_group = QGroupBox("跟踪器设置")
+        # ── Tracker card ──
+        tracker_group = QGroupBox("  跟踪器设置")
         tracker_layout = QVBoxLayout(tracker_group)
+        tracker_layout.setSpacing(8)
+
+        lbl_algo = QLabel("跟踪算法")
+        lbl_algo.setObjectName("sectionLabel")
         self.combo_tracker = QComboBox()
-        self.combo_tracker.addItems(["SORT", "DeepSORT", "ByteTrack"])
+        self.combo_tracker.addItems(["SORT", "DeepSORT", "ByteTrack", "StrongSORT"])
         self.combo_tracker.setCurrentIndex(1)
+
+        lbl_det = QLabel("检测器")
+        lbl_det.setObjectName("sectionLabel")
         self.combo_detector = QComboBox()
         self.combo_detector.addItems(["mot17_det", "yolov8n", "yolov8s", "yolov8m"])
-        self.check_reid = QCheckBox("启用 Re-ID 特征")
+
+        self.check_reid = QCheckBox("启用 Re-ID 特征 (外观匹配)")
         self.check_reid.setChecked(True)
-        tracker_layout.addWidget(QLabel("跟踪算法:"))
+
+        tracker_layout.addWidget(lbl_algo)
         tracker_layout.addWidget(self.combo_tracker)
-        tracker_layout.addWidget(QLabel("检测器:"))
+        tracker_layout.addWidget(lbl_det)
         tracker_layout.addWidget(self.combo_detector)
         tracker_layout.addWidget(self.check_reid)
         left_panel.addWidget(tracker_group)
 
-        # Control group
-        control_group = QGroupBox("播放控制")
+        # ── Playback card ──
+        control_group = QGroupBox("  播放控制")
         control_layout = QVBoxLayout(control_group)
+        control_layout.setSpacing(8)
 
-        btn_row = QHBoxLayout()
-        self.btn_start = QPushButton("▶ 开始跟踪")
+        # Main action button
+        self.btn_start = QPushButton("开始跟踪")
+        self.btn_start.setObjectName("btnStart")
+        self.btn_start.setFixedHeight(40)
         self.btn_start.clicked.connect(self._start_tracking)
-        self.btn_play = QPushButton("⏸ 暂停")
+        control_layout.addWidget(self.btn_start)
+
+        # Transport buttons
+        btn_row = QHBoxLayout()
+        btn_row.setSpacing(6)
+        self.btn_play = QPushButton("暂停")
         self.btn_play.clicked.connect(self._toggle_play)
         self.btn_play.setEnabled(False)
-        self.btn_step = QPushButton("⏭ 单步")
+        self.btn_step = QPushButton("单步 ▶|")
         self.btn_step.clicked.connect(self._step_frame)
         self.btn_step.setEnabled(False)
-        self.btn_reset = QPushButton("⟲ 重置")
+        self.btn_reset = QPushButton("重置")
         self.btn_reset.clicked.connect(self._reset)
-        btn_row.addWidget(self.btn_start)
         btn_row.addWidget(self.btn_play)
         btn_row.addWidget(self.btn_step)
         btn_row.addWidget(self.btn_reset)
         control_layout.addLayout(btn_row)
 
+        # Speed control
         speed_row = QHBoxLayout()
-        speed_row.addWidget(QLabel("速度:"))
+        speed_lbl = QLabel("播放速度")
+        speed_lbl.setObjectName("sectionLabel")
         self.speed_spin = QSpinBox()
-        self.speed_spin.setRange(1, 100)
+        self.speed_spin.setRange(1, 120)
         self.speed_spin.setValue(25)
         self.speed_spin.setSuffix(" FPS")
         self.speed_spin.valueChanged.connect(self._update_speed)
+        speed_row.addWidget(speed_lbl)
+        speed_row.addStretch()
         speed_row.addWidget(self.speed_spin)
         control_layout.addLayout(speed_row)
 
+        # Timeline slider
         self.slider = QSlider(Qt.Horizontal)
         self.slider.setMinimum(1)
         self.slider.setMaximum(100)
         self.slider.valueChanged.connect(self._on_slider)
         control_layout.addWidget(self.slider)
+
         self.frame_label = QLabel("帧: 1 / -")
+        self.frame_label.setObjectName("frameLabel")
         control_layout.addWidget(self.frame_label)
         left_panel.addWidget(control_group)
 
-        # Export
-        self.btn_export = QPushButton("📁 导出视频")
+        # ── Export button ──
+        self.btn_export = QPushButton("导出跟踪视频")
+        self.btn_export.setObjectName("btnExport")
+        self.btn_export.setFixedHeight(36)
         self.btn_export.clicked.connect(self._export_video)
         self.btn_export.setEnabled(False)
         left_panel.addWidget(self.btn_export)
@@ -292,27 +614,44 @@ class MainWindow(QMainWindow):
         # Progress bar
         self.progress = QProgressBar()
         self.progress.setVisible(False)
+        self.progress.setFixedHeight(10)
+        self.progress.setTextVisible(False)
         left_panel.addWidget(self.progress)
 
         left_panel.addStretch()
 
-        # Right panel: image display
+        # ═══ Right panel: Video display ═══
+        right_layout = QVBoxLayout()
+        right_layout.setSpacing(8)
+
         self.image_label = QLabel()
+        self.image_label.setObjectName("imageLabel")
         self.image_label.setAlignment(Qt.AlignCenter)
         self.image_label.setMinimumSize(800, 600)
-        self.image_label.setStyleSheet("background-color: #2d2d2d; border: 1px solid #555;")
+        self.image_label.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
 
-        # Info panel
+        # Placeholder text
+        self.image_label.setText(
+            "<div style='color: #4a4b6c; font-size: 16px; text-align: center;'>"
+            "<br><br><br><br>"
+            "<p style='font-size: 42px;'>🎯</p>"
+            "<p style='font-weight: bold; font-size: 18px;'>Multi-Object Tracking</p>"
+            "<p style='font-size: 13px; color: #6c6d8c;'>"
+            "选择数据集与跟踪器，点击「开始跟踪」<br>"
+            "Select a dataset and tracker, then click Start</p>"
+            "</div>"
+        )
+
         self.info_label = QLabel("就绪")
-        self.info_label.setFont(QFont("Courier", 10))
+        self.info_label.setObjectName("infoLabel")
 
-        right_layout = QVBoxLayout()
         right_layout.addWidget(self.image_label, stretch=1)
         right_layout.addWidget(self.info_label)
 
+        # ═══ Assemble layout ═══
         left_widget = QWidget()
         left_widget.setLayout(left_panel)
-        left_widget.setFixedWidth(320)
+        left_widget.setFixedWidth(340)
 
         right_widget = QWidget()
         right_widget.setLayout(right_layout)
@@ -323,8 +662,9 @@ class MainWindow(QMainWindow):
         # Status bar
         self.statusBar().showMessage("就绪 — 请选择数据集和跟踪器")
 
+    # ─── Dataset management ───────────────────────────────────────
+
     def _load_sequences(self, data_root="data/MOT17"):
-        """Load available MOT sequences from train + test splits."""
         self.combo_sequence.clear()
         sequences = []
         for split in ("train", "test"):
@@ -343,7 +683,6 @@ class MainWindow(QMainWindow):
             self.statusBar().showMessage(f"在 {data_root} 下未找到序列")
 
     def _use_dataset(self, data_root):
-        """One-click switch to MOT17 / MOT20 (or any preset path)."""
         self.data_root_label.setText(data_root)
         self._load_sequences(data_root)
 
@@ -354,7 +693,6 @@ class MainWindow(QMainWindow):
             self._load_sequences(dir_path)
 
     def _load_video(self):
-        """Load a raw video file as a pseudo-sequence (YOLO detector required)."""
         path, _ = QFileDialog.getOpenFileName(
             self, "选择测试视频",
             "data/videos",
@@ -384,14 +722,13 @@ class MainWindow(QMainWindow):
         self.sequences.append(info)
         self.combo_sequence.addItem(info["name"])
         self.combo_sequence.setCurrentIndex(len(self.sequences) - 1)
-        # Video mode cannot use MOT public detections — default to YOLOv8m.
         idx = self.combo_detector.findText("yolov8m")
         if idx >= 0:
             self.combo_detector.setCurrentIndex(idx)
         self.data_root_label.setText(f"视频: {path}")
         self.statusBar().showMessage(
             f"已加载视频: {info['name']} | {info['seq_length']}帧 "
-            f"{info['im_width']}x{info['im_height']} @ {info['frame_rate']}fps"
+            f"{info['im_width']}×{info['im_height']} @ {info['frame_rate']}fps"
         )
 
     def _on_sequence_changed(self, index):
@@ -400,8 +737,11 @@ class MainWindow(QMainWindow):
             self.slider.setMaximum(seq["seq_length"])
             self.frame_label.setText(f"帧: 1 / {seq['seq_length']}")
             self.statusBar().showMessage(
-                f"序列: {seq['name']} | {seq['seq_length']}帧 | {seq['im_width']}x{seq['im_height']} @ {seq['frame_rate']}fps"
+                f"序列: {seq['name']} | {seq['seq_length']}帧 | "
+                f"{seq['im_width']}×{seq['im_height']} @ {seq['frame_rate']}fps"
             )
+
+    # ─── Tracking control ─────────────────────────────────────────
 
     def _start_tracking(self):
         idx = self.combo_sequence.currentIndex()
@@ -428,15 +768,15 @@ class MainWindow(QMainWindow):
         self.btn_play.setEnabled(True)
         self.btn_step.setEnabled(True)
         self.btn_export.setEnabled(True)
-        self.btn_play.setText("⏸ 暂停")
+        self.btn_play.setText("暂停")
         self._update_speed()
         self.timer.start()
-        self.statusBar().showMessage(f"跟踪中: {tracker_name} on {seq['name']}")
+        self.statusBar().showMessage(f"跟踪中: {tracker_name} → {seq['name']}")
 
     def _toggle_play(self):
         self.playing = not self.playing
         if self.playing:
-            self.btn_play.setText("⏸ 暂停")
+            self.btn_play.setText("暂停")
             self.timer.start()
         else:
             self.btn_play.setText("▶ 播放")
@@ -456,6 +796,13 @@ class MainWindow(QMainWindow):
         self.btn_play.setText("▶ 播放")
         self.slider.setValue(1)
         self.image_label.clear()
+        self.image_label.setText(
+            "<div style='color: #4a4b6c; font-size: 16px; text-align: center;'>"
+            "<br><br><br><br>"
+            "<p style='font-size: 42px;'>🎯</p>"
+            "<p style='font-weight: bold; font-size: 18px;'>已重置</p>"
+            "</div>"
+        )
         self.info_label.setText("已重置")
         self.statusBar().showMessage("已重置")
 
@@ -490,8 +837,10 @@ class MainWindow(QMainWindow):
         if annotated is not None:
             self._display_image(annotated)
             n_tracks = len(tracks) if len(tracks) > 0 else 0
+            tracker_name = self.combo_tracker.currentText()
             self.info_label.setText(
-                f"帧: {self.current_frame}/{seq_len} | 跟踪目标: {n_tracks}"
+                f"  {tracker_name}  |  帧 {self.current_frame}/{seq_len}  |  "
+                f"跟踪目标: {n_tracks}"
             )
 
         self.slider.blockSignals(True)
@@ -501,14 +850,12 @@ class MainWindow(QMainWindow):
         self.current_frame += 1
 
     def _display_image(self, image):
-        """Convert OpenCV image to QPixmap and display."""
         h, w, c = image.shape
         bytes_per_line = c * w
         rgb = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
         qimg = QImage(rgb.data, w, h, bytes_per_line, QImage.Format_RGB888)
         pixmap = QPixmap.fromImage(qimg)
 
-        # Scale to fit label
         label_size = self.image_label.size()
         scaled = pixmap.scaled(label_size, Qt.KeepAspectRatio, Qt.SmoothTransformation)
         self.image_label.setPixmap(scaled)
@@ -528,7 +875,6 @@ class MainWindow(QMainWindow):
         self.progress.setMaximum(seq["seq_length"])
         self.statusBar().showMessage("正在导出视频...")
 
-        # Reset tracker for full run
         self.worker.reset()
         vis = Visualizer(
             im_width=seq["im_width"],
@@ -555,23 +901,8 @@ def main():
     app = QApplication(sys.argv)
     app.setStyle("Fusion")
 
-    # Dark theme
-    from PySide6.QtGui import QPalette, QColor
-    palette = QPalette()
-    palette.setColor(QPalette.Window, QColor(53, 53, 53))
-    palette.setColor(QPalette.WindowText, Qt.white)
-    palette.setColor(QPalette.Base, QColor(35, 35, 35))
-    palette.setColor(QPalette.AlternateBase, QColor(53, 53, 53))
-    palette.setColor(QPalette.ToolTipBase, QColor(25, 25, 25))
-    palette.setColor(QPalette.ToolTipText, Qt.white)
-    palette.setColor(QPalette.Text, Qt.white)
-    palette.setColor(QPalette.Button, QColor(53, 53, 53))
-    palette.setColor(QPalette.ButtonText, Qt.white)
-    palette.setColor(QPalette.BrightText, Qt.red)
-    palette.setColor(QPalette.Link, QColor(42, 130, 218))
-    palette.setColor(QPalette.Highlight, QColor(42, 130, 218))
-    palette.setColor(QPalette.HighlightedText, QColor(35, 35, 35))
-    app.setPalette(palette)
+    # Apply the custom stylesheet
+    app.setStyleSheet(STYLESHEET)
 
     window = MainWindow()
     window.show()
