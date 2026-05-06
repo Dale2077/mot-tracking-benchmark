@@ -1,0 +1,37 @@
+# Byte-compiled / optimized
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Environments
+.env
+.venv
+env/
+venv/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Data (too large for git)
+data/MOT17/train/*/img1/
+data/MOT17/test/*/img1/
+data/MOT17_yolo/
+data/MOT20
+
+# Outputs
+outputs/_tmp_*
+outputs/tmp/
+~$*.docx
+
+# Local rerun diagnostics
+logs/
+
+# Jupyter
+.ipynb_checkpoints/

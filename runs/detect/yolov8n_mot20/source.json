@@ -1,0 +1,14 @@
+{
+  "source_repo": "ibraheemsag/Multi-Object-Detection",
+  "weight_url": "https://raw.githubusercontent.com/ibraheemsag/Multi-Object-Detection/main/notebooks/yolov8nbest.pt",
+  "results_url": "https://raw.githubusercontent.com/ibraheemsag/Multi-Object-Detection/main/assets/results.png",
+  "notebook_url": "https://raw.githubusercontent.com/ibraheemsag/Multi-Object-Detection/main/notebooks/yolo_run.ipynb",
+  "local_weight": "models/yolov8n_mot20.pt",
+  "local_best": "runs/detect/yolov8n_mot20/weights/best.pt",
+  "local_results_png": "runs/detect/yolov8n_mot20/results.png",
+  "license_note": "Upstream repository license was not declared when this file was added. Treat downloaded artifacts as local-use only unless you verify reuse rights.",
+  "usage": {
+    "track": "python main.py track --config configs/deepsort_mot20.yaml --detector yolov8n --weights models/yolov8n_mot20.pt --sequence MOT20-01",
+    "gui": "In GUI, choose MOT20 and detector yolov8n; the app will auto-prefer models/yolov8n_mot20.pt."
+  }
+}
