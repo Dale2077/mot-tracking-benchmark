@@ -39,9 +39,14 @@ outputs/videos/
 outputs/plots/
 outputs/logs/
 outputs/_reid_cache/
+outputs/_tmp_*
+outputs/tmp/
 outputs/毕业论文.docx
 outputs/thesis_assets/
 outputs/defense-slides/
+
+# Local rerun diagnostics
+logs/
 
 # Claude scratch
 .claude/

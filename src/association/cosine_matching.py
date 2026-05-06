@@ -39,7 +39,12 @@ def _cosine_distance(a: np.ndarray, b: np.ndarray) -> np.ndarray:
     return 1.0 - np.dot(a, b.T)
 
 
-def cosine_distance(tracks, detections, features: np.ndarray) -> np.ndarray:
+def cosine_distance(
+    tracks,
+    detections,
+    features: np.ndarray,
+    prefer_smooth_feature: bool = False,
+) -> np.ndarray:
     """Compute cosine distance between track appearance gallery and detection features.
 
     Parameters
@@ -62,12 +67,12 @@ def cosine_distance(tracks, detections, features: np.ndarray) -> np.ndarray:
     det_features = features
 
     for i, track in enumerate(tracks):
-        # Prefer EMA-smoothed feature (StrongSORT) — more stable than
-        # min-over-gallery when the gallery contains bad crops.
-        if getattr(track, "smooth_feature", None) is not None:
+        if prefer_smooth_feature and getattr(track, "smooth_feature", None) is not None:
             track_features = np.asarray(track.smooth_feature).reshape(1, -1)
         elif len(track.features) > 0:
             track_features = np.array(track.features)
+        elif getattr(track, "smooth_feature", None) is not None:
+            track_features = np.asarray(track.smooth_feature).reshape(1, -1)
         else:
             cost_matrix[i, :] = 1e5
             continue

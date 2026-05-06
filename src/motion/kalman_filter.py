@@ -240,7 +240,27 @@ class KalmanFilter:
             measurements = measurements[:, :2]
 
         d = measurements - mean
-        cholesky_factor = np.linalg.cholesky(covariance)
+        covariance = 0.5 * (covariance + covariance.T)
+        base_jitter = max(1e-6, float(np.trace(covariance)) / covariance.shape[0] * 1e-6)
+        eye = np.eye(covariance.shape[0], dtype=covariance.dtype)
+        min_eig = float(np.min(np.linalg.eigvalsh(covariance)))
+        if min_eig <= 0.0:
+            covariance = covariance + eye * (-min_eig + base_jitter)
+
+        cholesky_factor = None
+        for jitter_scale in (0.0, 1.0, 10.0, 100.0, 1000.0):
+            candidate_covariance = covariance
+            if jitter_scale:
+                candidate_covariance = covariance + eye * (base_jitter * jitter_scale)
+            try:
+                cholesky_factor = np.linalg.cholesky(candidate_covariance)
+                break
+            except np.linalg.LinAlgError:
+                continue
+
+        if cholesky_factor is None:
+            raise np.linalg.LinAlgError("Projected covariance is not positive definite during gating")
+
         z = scipy.linalg.solve_triangular(
             cholesky_factor, d.T, lower=True, check_finite=False
         )

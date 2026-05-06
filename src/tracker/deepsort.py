@@ -125,7 +125,12 @@ class DeepSORTTracker:
                 selected_features = (
                     features[det_indices] if len(det_indices) > 0 else np.array([])
                 )
-                cost = cosine_distance(selected_tracks, selected_dets, selected_features)
+                cost = cosine_distance(
+                    selected_tracks,
+                    selected_dets,
+                    selected_features,
+                    prefer_smooth_feature=False,
+                )
                 cost = gate_cost_matrix(
                     self.kf, cost, tracks, dets, track_indices, det_indices
                 )

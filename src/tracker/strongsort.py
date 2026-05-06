@@ -55,17 +55,48 @@ class NSAKalmanFilter(KalmanFilter):
         confidence : float in [0, 1]
             Detection confidence; scales the measurement noise.
         """
-        projected_mean, projected_cov = self.project(mean, covariance)
+        std = [
+            self._std_weight_position * mean[3],
+            self._std_weight_position * mean[3],
+            1e-1,
+            self._std_weight_position * mean[3],
+        ]
+        innovation_cov = np.diag(np.square(std))
+        projected_mean = np.dot(self._update_mat, mean)
+        projected_cov = np.linalg.multi_dot(
+            [self._update_mat, covariance, self._update_mat.T]
+        )
 
-        # Scale innovation covariance by (1 - confidence) so high-confidence
-        # detections receive tighter correction.
+        # Scale only the measurement noise so high-confidence detections
+        # receive tighter correction without collapsing the predicted state
+        # covariance used for gating and matching.
         noise_scale = 1.0 - np.clip(confidence, 0.0, 1.0) + 1e-6
-        projected_cov *= noise_scale
+        projected_cov = projected_cov + innovation_cov * noise_scale
+        projected_cov = 0.5 * (projected_cov + projected_cov.T)
 
         import scipy.linalg
-        chol_factor, lower = scipy.linalg.cho_factor(
-            projected_cov, lower=True, check_finite=False
-        )
+        chol_factor = None
+        lower = True
+        base_jitter = max(1e-6, float(np.trace(projected_cov)) / projected_cov.shape[0] * 1e-6)
+        eye = np.eye(projected_cov.shape[0], dtype=projected_cov.dtype)
+        min_eig = float(np.min(np.linalg.eigvalsh(projected_cov)))
+        if min_eig <= 0.0:
+            projected_cov = projected_cov + eye * (-min_eig + base_jitter)
+        for jitter_scale in (0.0, 1.0, 10.0, 100.0, 1000.0):
+            try:
+                candidate_covariance = projected_cov
+                if jitter_scale:
+                    candidate_covariance = projected_cov + eye * (base_jitter * jitter_scale)
+                chol_factor, lower = scipy.linalg.cho_factor(
+                    candidate_covariance, lower=True, check_finite=False
+                )
+                break
+            except np.linalg.LinAlgError:
+                continue
+
+        if chol_factor is None:
+            raise np.linalg.LinAlgError("NSA Kalman projected covariance is not positive definite")
+
         kalman_gain = scipy.linalg.cho_solve(
             (chol_factor, lower),
             np.dot(covariance, self._update_mat.T).T,
@@ -189,7 +220,12 @@ class StrongSORTTracker:
                 selected_features = (
                     features[det_indices] if len(det_indices) > 0 else np.array([])
                 )
-                cost = cosine_distance(selected_tracks, selected_dets, selected_features)
+                cost = cosine_distance(
+                    selected_tracks,
+                    selected_dets,
+                    selected_features,
+                    prefer_smooth_feature=True,
+                )
                 cost = gate_cost_matrix(
                     self.kf, cost, tracks, dets, track_indices, det_indices
                 )

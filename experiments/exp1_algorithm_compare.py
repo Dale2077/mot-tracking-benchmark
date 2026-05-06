@@ -135,7 +135,7 @@ def main():
         ),
         "StrongSORT": StrongSORTTracker(
             max_age=30, n_init=3, max_cosine_distance=0.2,
-            ema_alpha=0.9, nsa_kalman=True,
+            ema_alpha=0.8, nsa_kalman=False,
         ),
     }
 

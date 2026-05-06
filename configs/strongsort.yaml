@@ -5,8 +5,8 @@ tracker:
   max_iou_distance: 0.7
   max_cosine_distance: 0.2
   nn_budget: 100
-  ema_alpha: 0.9             # EMA decay for smooth feature update
-  nsa_kalman: true           # Noise Scale Adaptive Kalman filter
+  ema_alpha: 0.8             # EMA decay for smooth feature update
+  nsa_kalman: false          # Disabled: current NSA branch underperforms on MOT17 in this repo
   mc_lambda: 0.98            # reserved for motion compensation
 
 detector:

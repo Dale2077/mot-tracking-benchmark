@@ -149,13 +149,31 @@ def plot_algorithm_radar(
     angles = np.linspace(0, 2 * np.pi, n, endpoint=False).tolist()
     angles += angles[:1]  # close polygon
 
+    higher_is_better = {"MOTA", "MOTP", "IDF1", "FPS", "MT"}
+    lower_is_better = {"FP", "FN", "IDSW", "ML"}
+    metric_bounds = {
+        metric: (
+            min(results[t].get(metric, 0) for t in trackers),
+            max(results[t].get(metric, 0) for t in trackers),
+        )
+        for metric in metrics
+    }
+
     fig, ax = plt.subplots(figsize=(7, 7), subplot_kw=dict(polar=True))
 
     for tracker in trackers:
         values = [results[tracker].get(m, 0) for m in metrics]
-        # Normalize to [0, 1] for display
-        max_vals = [max(results[t].get(m, 0) for t in trackers) for m in metrics]
-        norm_values = [v / (mv if mv > 0 else 1) for v, mv in zip(values, max_vals)]
+        norm_values = []
+        for metric, value in zip(metrics, values):
+            min_val, max_val = metric_bounds[metric]
+            span = max_val - min_val
+            if span <= 1e-12:
+                normalized = 1.0
+            elif metric in lower_is_better:
+                normalized = (max_val - value) / span
+            else:
+                normalized = (value - min_val) / span
+            norm_values.append(normalized)
         norm_values += norm_values[:1]
 
         color = TRACKER_COLORS.get(tracker, "#999999")
@@ -163,11 +181,19 @@ def plot_algorithm_radar(
         ax.fill(angles, norm_values, alpha=0.15, color=color)
 
     ax.set_xticks(angles[:-1])
-    ax.set_xticklabels([METRIC_LABELS.get(m, m) for m in metrics], fontsize=11)
-    ax.set_ylim(0, 1.15)
-    ax.set_yticklabels([])
+    ax.set_xticklabels(
+        [
+            f"{METRIC_LABELS.get(metric, metric)}\n{metric_bounds[metric][0]:.1f}-{metric_bounds[metric][1]:.1f}"
+            for metric in metrics
+        ],
+        fontsize=11,
+    )
+    ax.set_ylim(0, 1.0)
+    ax.set_yticks([0.0, 0.25, 0.5, 0.75, 1.0])
+    ax.set_yticklabels(["min", "25%", "50%", "75%", "max"], fontsize=9)
+    ax.set_rlabel_position(90)
     ax.legend(loc="upper right", bbox_to_anchor=(1.3, 1.1))
-    ax.set_title("Algorithm Radar Chart", fontsize=14, fontweight="bold", pad=20)
+    ax.set_title("Algorithm Radar Chart (Per-Metric Spread)", fontsize=14, fontweight="bold", pad=20)
 
     _save_fig(fig, os.path.join(output_dir, "algorithm_radar.png"))
 
