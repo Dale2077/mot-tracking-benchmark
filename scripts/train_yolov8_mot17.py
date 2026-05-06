@@ -56,6 +56,13 @@ from pathlib import Path
 from loguru import logger
 
 
+def _resolve_repo_path(path_str: str, repo_root: Path) -> Path:
+    path = Path(path_str)
+    if path.is_absolute():
+        return path
+    return repo_root / path
+
+
 def parse_args() -> argparse.Namespace:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     ap.add_argument("--data", default="data/MOT17_yolo/dataset.yaml",
@@ -87,6 +94,7 @@ def parse_args() -> argparse.Namespace:
 
 def main() -> None:
     args = parse_args()
+    repo_root = Path(__file__).resolve().parents[1]
 
     try:
         import torch
@@ -101,7 +109,7 @@ def main() -> None:
     else:
         logger.warning("CUDA not available. YOLOv8m training on CPU is not practical.")
 
-    data_yaml = Path(args.data)
+    data_yaml = _resolve_repo_path(args.data, repo_root)
     if not data_yaml.is_file():
         raise SystemExit(
             f"Dataset YAML not found: {data_yaml}. Run scripts/convert_mot17_to_yolo.py first."
@@ -109,7 +117,11 @@ def main() -> None:
 
     cache = False if args.cache == "false" else args.cache
 
-    model = YOLO(args.weights)
+    weights_path = _resolve_repo_path(args.weights, repo_root)
+    project_dir = _resolve_repo_path(args.project, repo_root)
+    export_path = _resolve_repo_path(args.export_to, repo_root) if args.export_to else None
+
+    model = YOLO(str(weights_path))
 
     train_kwargs = dict(
         data=str(data_yaml),
@@ -118,7 +130,7 @@ def main() -> None:
         imgsz=args.imgsz,
         device=args.device,
         workers=args.workers,
-        project=args.project,
+        project=str(project_dir),
         name=args.name,
         exist_ok=True,
         resume=args.resume,
@@ -193,16 +205,15 @@ def main() -> None:
     if results is not None and hasattr(results, "save_dir"):
         save_dir = Path(results.save_dir)
     else:
-        save_dir = Path(args.project) / args.name
+        save_dir = project_dir / args.name
 
     best = save_dir / "weights" / "best.pt"
     if best.is_file():
         logger.info(f"Training finished. Best weights: {best}")
-        if args.export_to:
-            export = Path(args.export_to)
-            export.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(best, export)
-            logger.info(f"Exported best weights to {export}")
+        if export_path is not None:
+            export_path.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(best, export_path)
+            logger.info(f"Exported best weights to {export_path}")
     else:
         logger.warning(f"Could not find best.pt under {best.parent}")
 

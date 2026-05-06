@@ -128,7 +128,9 @@ def main():
                 metrics.update(eval_metrics)
 
             seq_metrics.append(metrics)
-            logger.info(f"  {seq_info['name']}: MOTA={metrics.get('MOTA', 'N/A'):.1f}, FPS={fps:.1f}")
+            mota = metrics.get("MOTA")
+            mota_str = f"{mota:.1f}" if mota is not None else "N/A"
+            logger.info(f"  {seq_info['name']}: MOTA={mota_str}, FPS={fps:.1f}")
 
         det_cfg["label"] = det_label  # Restore
 

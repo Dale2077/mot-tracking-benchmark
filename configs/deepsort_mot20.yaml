@@ -8,9 +8,9 @@ tracker:
   lambda_weight: 0.98
 
 detector:
-  # MOT20 is much denser than MOT17 (crowd scenes), so the MOT17-finetuned
-  # YOLO serves as a cross-domain generalisation test. Swap to "mot17_det"
-  # to use MOT20 public detections instead.
+  # MOT20-finetuned YOLO is used by default for same-domain evaluation.
+  # For cross-domain testing, swap weights to "models/yolov8m_mot17.pt".
+  # To use MOT20 public detections instead, change detector name to "mot17_det".
   name: "yolov8m"
   weights: "models/yolov8m_mot20.pt"
   confidence_threshold: 0.5

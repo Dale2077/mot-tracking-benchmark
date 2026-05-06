@@ -207,31 +207,6 @@ data/
 
 ### 1. YOLOv8m 检测器微调 (训练)
 
-如果你暂时不想自己训练，也可以直接下载一个公开的 **YOLOv8n MOT20** 现成产物（权重 + 训练曲线 + 原始 notebook），并按本项目目录结构自动落盘：
-
-```bash
-python scripts/download_yolov8_mot20_public.py
-```
-
-下载完成后会生成：
-
-- `models/yolov8n_mot20.pt`
-- `runs/detect/yolov8n_mot20/weights/best.pt`
-- `runs/detect/yolov8n_mot20/results.png`
-- `runs/detect/yolov8n_mot20/source_notebook.ipynb`
-
-随后可以直接在命令行中使用：
-
-```bash
-python main.py track \
-    --config configs/deepsort_mot20.yaml \
-    --detector yolov8n \
-    --weights models/yolov8n_mot20.pt \
-    --sequence MOT20-01
-```
-
-在 GUI 中选择 `MOT20` + `yolov8n` 时，也会自动优先使用 `models/yolov8n_mot20.pt`（若该文件存在）。
-
 #### MOT17
 
 训练脚本位于 [scripts/train_yolov8_mot17.py](scripts/train_yolov8_mot17.py)，默认配置面向 **NVIDIA RTX 5090 (32 GB)** 调优。

@@ -176,8 +176,13 @@ def main():
             metrics["sequence"] = seq_info["name"]
             all_results[tracker_name].append(metrics)
 
-            logger.info(f"{tracker_name}: MOTA={metrics.get('MOTA', 'N/A'):.1f}, "
-                        f"IDF1={metrics.get('IDF1', 'N/A'):.1f}, "
+            mota = metrics.get("MOTA")
+            idf1 = metrics.get("IDF1")
+            mota_str = f"{mota:.1f}" if mota is not None else "N/A"
+            idf1_str = f"{idf1:.1f}" if idf1 is not None else "N/A"
+
+            logger.info(f"{tracker_name}: MOTA={mota_str}, "
+                        f"IDF1={idf1_str}, "
                         f"IDSW={metrics.get('IDSW', 'N/A')}, FPS={fps:.1f}")
 
     # === Summary table ===
