@@ -326,6 +326,26 @@ class TrackingWorker:
         self._cap = None
         self._cap_pos = 0
 
+    def _resolve_yolo_weights(self, detector_name, seq_info):
+        """Prefer dataset-specific fine-tuned YOLO weights when present."""
+        if not detector_name.startswith("yolov8"):
+            return None
+
+        repo_root = Path(__file__).resolve().parents[1]
+        seq_name = seq_info.get("name", "")
+        dataset_tag = None
+        if seq_name.startswith("MOT20"):
+            dataset_tag = "mot20"
+        elif seq_name.startswith("MOT17"):
+            dataset_tag = "mot17"
+
+        if dataset_tag is not None:
+            candidate = repo_root / "models" / f"{detector_name}_{dataset_tag}.pt"
+            if candidate.is_file():
+                return str(candidate)
+
+        return None
+
     def setup(self, tracker_name, detector_name, seq_info, use_reid=True):
         """Initialize tracker, detector, and sequence."""
         self._release_cap()
@@ -338,6 +358,7 @@ class TrackingWorker:
         if source == "video":
             det_config = {
                 "name": detector_name if detector_name.startswith("yolov8") else "yolov8m",
+                "weights": self._resolve_yolo_weights(detector_name, seq_info),
                 "confidence_threshold": 0.1 if tracker_name == "ByteTrack" else 0.25,
                 "nms_threshold": 0.45,
             }
@@ -348,6 +369,7 @@ class TrackingWorker:
         else:
             det_config = {
                 "name": detector_name,
+                "weights": self._resolve_yolo_weights(detector_name, seq_info),
                 "confidence_threshold": 0.25 if detector_name.startswith("yolov8") else 0.5,
                 "nms_threshold": 0.45 if detector_name.startswith("yolov8") else 0.4,
             }

@@ -595,8 +595,6 @@ def generate_all_exp1_charts(
 def generate_all_exp2_charts(
     ablation_a: List[dict],
     ablation_b: List[dict],
-    ablation_c: List[dict],
-    ablation_d: List[dict],
     output_dir: str,
 ):
     """Generate all charts for Experiment 2.
@@ -604,9 +602,7 @@ def generate_all_exp2_charts(
     Parameters
     ----------
     ablation_a : list - max_age results
-    ablation_b : list - Re-ID on/off results
-    ablation_c : list - max_cosine_distance results
-    ablation_d : list - nn_budget results
+    ablation_b : list - max_cosine_distance results
     output_dir : str
     """
     plot_dir = os.path.join(output_dir, "plots")
@@ -617,21 +613,11 @@ def generate_all_exp2_charts(
                            filename="ablation_a_max_age.png")
 
     if ablation_b:
-        plot_ablation_grouped_bar(ablation_b, "Re-ID", ["MOTA", "IDF1"],
-                                  plot_dir, title="Ablation B: Re-ID Feature On/Off",
-                                  filename="ablation_b_reid.png")
+        plot_ablation_line(ablation_b, "cos_dist", ["MOTA", "IDF1", "IDSW"],
+                           plot_dir, title="Ablation B: Effect of max_cosine_distance",
+                           filename="ablation_b_cos_dist.png")
 
-    if ablation_c:
-        plot_ablation_line(ablation_c, "cos_dist", ["MOTA", "IDF1", "IDSW"],
-                           plot_dir, title="Ablation C: Effect of max_cosine_distance",
-                           filename="ablation_c_cos_dist.png")
-
-    if ablation_d:
-        plot_ablation_line(ablation_d, "nn_budget", ["MOTA", "IDF1", "IDSW"],
-                           plot_dir, title="Ablation D: Effect of nn_budget",
-                           filename="ablation_d_nn_budget.png")
-
-    count = sum(1 for x in [ablation_a, ablation_b, ablation_c, ablation_d] if x)
+    count = sum(1 for x in [ablation_a, ablation_b] if x)
     logger.info(f"Generated {count} chart(s) for Experiment 2 in {plot_dir}")
 
 

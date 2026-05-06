@@ -1,7 +1,7 @@
 """Run exp2 DeepSORT ablations using cached Re-ID features.
 
 Reads features from outputs/_reid_cache/conf_0p5/<seq>.npz and replays the
-four ablations (max_age, Re-ID on/off, max_cosine_distance, nn_budget).
+two ablations (max_age, max_cosine_distance).
 """
 
 import os
@@ -29,7 +29,7 @@ OUT_ROOT = "outputs/exp2_deepsort_ablation"
 DET_CFG = {"name": "mot17_det", "confidence_threshold": 0.5, "nms_threshold": 0.4}
 
 
-def run_ablation(sequences, evaluator, tag_root, tracker_factory, use_reid=True):
+def run_ablation(sequences, evaluator, tag_root, tracker_factory):
     all_metrics = []
     total_elapsed = 0.0
     total_frames = 0
@@ -48,7 +48,7 @@ def run_ablation(sequences, evaluator, tag_root, tracker_factory, use_reid=True)
             dets = detector.detect(fid, img)
 
             features = None
-            if use_reid and len(dets) > 0:
+            if len(dets) > 0:
                 feats = cache[f"feat_{fid}"]
                 if feats.shape[0] == len(dets):
                     features = feats
@@ -85,7 +85,7 @@ def main():
     sequences = load_sequences("data/MOT17", split="train")
     ev = MOTEvaluator()
 
-    # Ablation A
+    # Ablation A: max_age
     a_rows = []
     for ma in [10, 30, 50, 70]:
         logger.info(f"[A] max_age={ma}")
@@ -99,48 +99,18 @@ def main():
             a_rows.append(r)
             logger.info(f"  MOTA={r['MOTA']:.1f} IDF1={r['IDF1']:.1f} IDSW={r['IDSW']}")
 
-    # Ablation B
+    # Ablation B: max_cosine_distance
     b_rows = []
-    for use_reid, lbl in [(True, "ON"), (False, "OFF")]:
-        logger.info(f"[B] Re-ID={lbl}")
-        r = run_ablation(
-            sequences, ev,
-            os.path.join(OUT_ROOT, "ablation_b", "reid_on" if use_reid else "reid_off"),
-            tracker_factory=lambda: DeepSORTTracker(max_age=30, n_init=3, max_cosine_distance=0.2),
-            use_reid=use_reid,
-        )
-        if r:
-            r["Re-ID"] = lbl
-            b_rows.append(r)
-            logger.info(f"  MOTA={r['MOTA']:.1f} IDF1={r['IDF1']:.1f} IDSW={r['IDSW']}")
-
-    # Ablation C
-    c_rows = []
     for cd in [0.1, 0.2, 0.3, 0.4]:
-        logger.info(f"[C] cos_dist={cd}")
+        logger.info(f"[B] cos_dist={cd}")
         r = run_ablation(
             sequences, ev,
-            os.path.join(OUT_ROOT, "ablation_c", f"cos_{cd}"),
+            os.path.join(OUT_ROOT, "ablation_b", f"cos_{cd}"),
             tracker_factory=lambda cd=cd: DeepSORTTracker(max_age=30, n_init=3, max_cosine_distance=cd),
         )
         if r:
             r["cos_dist"] = cd
-            c_rows.append(r)
-            logger.info(f"  MOTA={r['MOTA']:.1f} IDF1={r['IDF1']:.1f} IDSW={r['IDSW']}")
-
-    # Ablation D
-    d_rows = []
-    for bg in [20, 50, 100, None]:
-        tag = "none" if bg is None else str(bg)
-        logger.info(f"[D] nn_budget={bg}")
-        r = run_ablation(
-            sequences, ev,
-            os.path.join(OUT_ROOT, "ablation_d", f"nn_budget_{tag}"),
-            tracker_factory=lambda bg=bg: DeepSORTTracker(max_age=30, n_init=3, max_cosine_distance=0.2, nn_budget=bg),
-        )
-        if r:
-            r["nn_budget"] = "None" if bg is None else str(bg)
-            d_rows.append(r)
+            b_rows.append(r)
             logger.info(f"  MOTA={r['MOTA']:.1f} IDF1={r['IDF1']:.1f} IDSW={r['IDSW']}")
 
     # Summary
@@ -153,26 +123,18 @@ def main():
         if a_rows:
             f.write("--- Ablation A: max_age ---\n" + fmt(a_rows, "max_age") + "\n\n")
         if b_rows:
-            f.write("--- Ablation B: Re-ID on/off ---\n" + fmt(b_rows, "Re-ID") + "\n\n")
-        if c_rows:
-            f.write("--- Ablation C: max_cosine_distance ---\n" + fmt(c_rows, "cos_dist") + "\n\n")
-        if d_rows:
-            f.write("--- Ablation D: nn_budget ---\n" + fmt(d_rows, "nn_budget") + "\n\n")
+            f.write("--- Ablation B: max_cosine_distance ---\n" + fmt(b_rows, "cos_dist") + "\n\n")
 
     print("\n===== FINAL =====")
     if a_rows:
         print("\n--- A: max_age ---\n" + fmt(a_rows, "max_age"))
     if b_rows:
-        print("\n--- B: Re-ID ---\n" + fmt(b_rows, "Re-ID"))
-    if c_rows:
-        print("\n--- C: cos_dist ---\n" + fmt(c_rows, "cos_dist"))
-    if d_rows:
-        print("\n--- D: nn_budget ---\n" + fmt(d_rows, "nn_budget"))
+        print("\n--- B: cos_dist ---\n" + fmt(b_rows, "cos_dist"))
 
     # Regenerate plots
     try:
         from src.utils.plot_results import generate_all_exp2_charts
-        generate_all_exp2_charts(a_rows, b_rows, c_rows, d_rows, OUT_ROOT)
+        generate_all_exp2_charts(a_rows, b_rows, OUT_ROOT)
         logger.info("Charts regenerated")
     except Exception as e:
         logger.warning(f"Chart regen failed: {e}")

@@ -15,7 +15,7 @@ Usage:
 
     # Run tracking on raw video files (saves annotated mp4 to outputs/videos/)
     python main.py video --input data/videos/test_video_1.mp4
-    python main.py video --input data/videos --compare    # all 3 trackers + side-by-side
+    python main.py video --input data/videos --compare    # all 4 trackers + side-by-side
 
     # Launch GUI
     python main.py gui
@@ -66,6 +66,8 @@ def cmd_track(args):
         config["dataset"]["sequences"] = [args.sequence]
     if args.detector:
         config["detector"]["name"] = args.detector
+    if args.weights:
+        config["detector"]["weights"] = args.weights
     if args.data_root:
         config["dataset"]["root"] = args.data_root
     if args.split:
@@ -428,6 +430,7 @@ def main():
     p_track.add_argument("--config", required=True, help="Path to config YAML")
     p_track.add_argument("--sequence", default=None, help="Specific sequence name")
     p_track.add_argument("--detector", default=None, help="Override detector")
+    p_track.add_argument("--weights", default=None, help="Override detector weights path")
     p_track.add_argument("--data-root", default=None,
                          help="Override dataset.root in config (e.g. data/MOT20)")
     p_track.add_argument("--split", default=None,
@@ -451,7 +454,7 @@ def main():
                          choices=["sort", "deepsort", "bytetrack", "strongsort"],
                          help="Tracker to run when --compare is not set")
     p_video.add_argument("--compare", action="store_true",
-                         help="Run all three trackers and save a side-by-side comparison video")
+                         help="Run all four trackers and save a side-by-side comparison video")
     p_video.add_argument("--detector", default="yolov8m",
                          help="YOLO variant (yolov8n|yolov8s|yolov8m)")
     p_video.add_argument("--weights", default="models/yolov8m_mot17.pt",

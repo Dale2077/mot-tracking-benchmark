@@ -64,6 +64,12 @@ def main():
     parser = argparse.ArgumentParser(description="Experiment 3: Detector Ablation")
     parser.add_argument("--data-root", default="data/MOT17")
     parser.add_argument("--output-dir", default="outputs/exp3_detector_ablation")
+    parser.add_argument("--yolov8n-weights", default=None,
+                        help="Optional YOLOv8n weights path override.")
+    parser.add_argument("--yolov8s-weights", default=None,
+                        help="Optional YOLOv8s weights path override.")
+    parser.add_argument("--yolov8m-weights", default=None,
+                        help="Optional YOLOv8m weights path override, e.g. models/yolov8m_mot20.pt.")
     parser.add_argument("--reid-model", default="osnet_x0_25")
     parser.add_argument("--reid-weights", default=None, help="Optional Re-ID checkpoint path")
     args = parser.parse_args()
@@ -82,9 +88,9 @@ def main():
     # the tracker is unfairly penalised with inflated FN.
     detector_configs = [
         {"name": "mot17_det", "confidence_threshold": 0.5, "nms_threshold": 0.4, "label": "MOT17-DET"},
-        {"name": "yolov8n", "confidence_threshold": 0.25, "nms_threshold": 0.45, "label": "YOLOv8-Nano"},
-        {"name": "yolov8s", "confidence_threshold": 0.25, "nms_threshold": 0.45, "label": "YOLOv8-Small"},
-        {"name": "yolov8m", "confidence_threshold": 0.25, "nms_threshold": 0.45, "label": "YOLOv8-Medium"},
+        {"name": "yolov8n", "weights": args.yolov8n_weights, "confidence_threshold": 0.25, "nms_threshold": 0.45, "label": "YOLOv8-Nano"},
+        {"name": "yolov8s", "weights": args.yolov8s_weights, "confidence_threshold": 0.25, "nms_threshold": 0.45, "label": "YOLOv8-Small"},
+        {"name": "yolov8m", "weights": args.yolov8m_weights, "confidence_threshold": 0.25, "nms_threshold": 0.45, "label": "YOLOv8-Medium"},
     ]
 
     all_results = {}

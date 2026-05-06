@@ -1,7 +1,7 @@
 """
-Experiment 1: Algorithm Comparison — SORT vs DeepSORT vs ByteTrack
+Experiment 1: Algorithm Comparison — SORT vs DeepSORT vs ByteTrack vs StrongSORT
 
-Runs all three trackers on the MOT17 training set (with GT available)
+Runs all four trackers on the MOT17 training set (with GT available)
 using the same detector, then compares MOTA / IDF1 / IDSW / FPS.
 """
 
@@ -71,6 +71,8 @@ def main():
     parser = argparse.ArgumentParser(description="Experiment 1: Algorithm Comparison")
     parser.add_argument("--data-root", default="data/MOT17", help="MOT17 data root")
     parser.add_argument("--detector", default="mot17_det", help="Detector: mot17_det|yolov8n|yolov8s|yolov8m")
+    parser.add_argument("--detector-weights", default=None,
+                        help="Optional YOLO weights path override, e.g. models/yolov8m_mot20.pt.")
     parser.add_argument("--output-dir", default="outputs/exp1_algorithm_compare")
     parser.add_argument("--reid-model", default="osnet_x0_25", help="Re-ID model for DeepSORT")
     parser.add_argument("--reid-weights", default=None, help="Optional Re-ID checkpoint path")
@@ -107,14 +109,14 @@ def main():
         strong_conf = 0.95
         nms = 0.4
     det_configs = {
-        "SORT":       {"name": args.detector, "confidence_threshold": sort_conf, "nms_threshold": nms},
-        "DeepSORT":   {"name": args.detector, "confidence_threshold": deep_conf, "nms_threshold": nms},
-        "ByteTrack":  {"name": args.detector, "confidence_threshold": byte_conf, "nms_threshold": nms},
-        "StrongSORT": {"name": args.detector, "confidence_threshold": strong_conf, "nms_threshold": nms},
+        "SORT":       {"name": args.detector, "weights": args.detector_weights, "confidence_threshold": sort_conf, "nms_threshold": nms},
+        "DeepSORT":   {"name": args.detector, "weights": args.detector_weights, "confidence_threshold": deep_conf, "nms_threshold": nms},
+        "ByteTrack":  {"name": args.detector, "weights": args.detector_weights, "confidence_threshold": byte_conf, "nms_threshold": nms},
+        "StrongSORT": {"name": args.detector, "weights": args.detector_weights, "confidence_threshold": strong_conf, "nms_threshold": nms},
     }
 
-    # Per-paper lifetime settings. The max_age difference is *the* structural
-    # distinction between the three algorithms and dominates the MOTA spread:
+    # Per-paper lifetime settings. The max_age difference is the structural
+    # distinction between the four algorithms and dominates the MOTA spread:
     #   - SORT (Bewley 2016) uses max_age=1: tracks are dropped the first
     #     frame they miss a detection, because without appearance features
     #     a lost track cannot be re-identified safely.

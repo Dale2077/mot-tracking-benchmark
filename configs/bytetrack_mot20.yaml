@@ -9,7 +9,7 @@ tracker:
 
 detector:
   name: "yolov8m"
-  weights: "models/yolov8m_mot17.pt"
+  weights: "models/yolov8m_mot20.pt"
   confidence_threshold: 0.1   # keep low-score detections so ByteTrack's second association can fire
   nms_threshold: 0.4
 

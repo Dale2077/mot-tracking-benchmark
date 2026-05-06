@@ -1,9 +1,10 @@
-"""Rerun exp1 (SORT/DeepSORT/ByteTrack) using cached Re-ID features for DeepSORT.
+"""Rerun exp1 (SORT/DeepSORT/ByteTrack/StrongSORT) using cached Re-ID features.
 
 Uses the same per-tracker config as experiments/exp1_algorithm_compare.py:
 - SORT: conf=0.5, max_age=1, iou=0.6
 - DeepSORT: conf=0.95, max_age=30, cos=0.2, cached features from conf_0p95
 - ByteTrack: conf=0.05, high=0.5, low=0.05, max_age=30
+- StrongSORT: conf=0.95, max_age=30, cos=0.2, ema_alpha=0.9, cached features from conf_0p95
 """
 
 import os
@@ -24,15 +25,17 @@ from src.detector.base import build_detector
 from src.tracker.sort import SORTTracker
 from src.tracker.deepsort import DeepSORTTracker
 from src.tracker.bytetrack import ByteTracker
+from src.tracker.strongsort import StrongSORTTracker
 from src.utils.io import load_sequences, get_image_path, save_tracks
 from src.utils.metrics import MOTEvaluator
 
 
 OUT_ROOT = "outputs/exp1_algorithm_compare"
 DET_CONFIGS = {
-    "SORT":      {"name": "mot17_det", "confidence_threshold": 0.5,  "nms_threshold": 0.4},
-    "DeepSORT":  {"name": "mot17_det", "confidence_threshold": 0.95, "nms_threshold": 0.4},
-    "ByteTrack": {"name": "mot17_det", "confidence_threshold": 0.05, "nms_threshold": 0.4},
+    "SORT":       {"name": "mot17_det", "confidence_threshold": 0.5,  "nms_threshold": 0.4},
+    "DeepSORT":   {"name": "mot17_det", "confidence_threshold": 0.95, "nms_threshold": 0.4},
+    "ByteTrack":  {"name": "mot17_det", "confidence_threshold": 0.05, "nms_threshold": 0.4},
+    "StrongSORT": {"name": "mot17_det", "confidence_threshold": 0.95, "nms_threshold": 0.4},
 }
 DEEPSORT_CACHE = "outputs/_reid_cache/conf_0p95"
 
@@ -72,9 +75,10 @@ def main():
     ev = MOTEvaluator()
 
     trackers = {
-        "SORT":      lambda: SORTTracker(max_age=1, min_hits=3, iou_threshold=0.6),
-        "DeepSORT":  lambda: DeepSORTTracker(max_age=30, n_init=3, max_cosine_distance=0.2),
-        "ByteTrack": lambda: ByteTracker(max_age=30, min_hits=3, high_threshold=0.5, low_threshold=0.05),
+        "SORT":       lambda: SORTTracker(max_age=1, min_hits=3, iou_threshold=0.6),
+        "DeepSORT":   lambda: DeepSORTTracker(max_age=30, n_init=3, max_cosine_distance=0.2),
+        "ByteTrack":  lambda: ByteTracker(max_age=30, min_hits=3, high_threshold=0.5, low_threshold=0.05),
+        "StrongSORT": lambda: StrongSORTTracker(max_age=30, n_init=3, max_cosine_distance=0.2, ema_alpha=0.9),
     }
 
     all_results = {name: [] for name in trackers}
@@ -84,7 +88,7 @@ def main():
         for name, factory in trackers.items():
             tracker = factory()
             detector = build_detector(DET_CONFIGS[name])
-            cache_dir = DEEPSORT_CACHE if name == "DeepSORT" else None
+            cache_dir = DEEPSORT_CACHE if name in ("DeepSORT", "StrongSORT") else None
             tracks, elapsed = run_one(tracker, detector, seq, cache_dir=cache_dir)
             tf = os.path.join(OUT_ROOT, name, f"{seq['name']}.txt")
             save_tracks(tracks, tf)
@@ -115,8 +119,8 @@ def main():
     with open(summary_path, "w") as f:
         f.write("Experiment 1: Algorithm Comparison\n")
         f.write("Detector: mot17_det\n")
-        f.write("Det conf — SORT: 0.5, DeepSORT: 0.95, ByteTrack: 0.05\n")
-        f.write("max_age — SORT: 1 (paper), DeepSORT: 30, ByteTrack: 30\n\n")
+        f.write("Det conf — SORT: 0.5, DeepSORT: 0.95, ByteTrack: 0.05, StrongSORT: 0.95\n")
+        f.write("max_age — SORT: 1 (paper), DeepSORT: 30, ByteTrack: 30, StrongSORT: 30\n\n")
         f.write(table + "\n")
     logger.info(f"Summary saved to {summary_path}")
 
