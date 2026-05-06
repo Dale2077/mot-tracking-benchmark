@@ -102,13 +102,34 @@ def plot_algorithm_comparison_bars(
     for ax, metric in zip(axes, metrics):
         values = [results[t].get(metric, 0) for t in trackers]
         colors = [TRACKER_COLORS.get(t, "#999999") for t in trackers]
+        min_val = min(values)
+        max_val = max(values)
+        span = max_val - min_val
 
         bars = ax.bar(trackers, values, color=colors, width=0.6, edgecolor="white", linewidth=0.8)
+
+        if span <= 1e-12:
+            lower = min_val - 1.0
+            upper = max_val + 1.0
+        else:
+            margin = max(span * 0.15, 0.5 if metric in ("MOTA", "IDF1") else span * 0.05)
+            lower = min_val - margin
+            upper = max_val + margin
+            if metric in ("MOTA", "IDF1"):
+                lower = max(0.0, lower)
+                upper = min(100.0, upper)
+            elif metric in ("FPS", "IDSW", "FP", "FN", "ML"):
+                lower = max(0.0, lower)
+
+        ax.set_ylim(lower, upper)
+        ax.set_yticks(np.linspace(lower, upper, 5))
+        ax.grid(axis="y", linestyle="--", alpha=0.3)
 
         # Value labels on bars
         for bar, val in zip(bars, values):
             fmt = f"{val:.1f}" if isinstance(val, float) else str(int(val))
-            ax.text(bar.get_x() + bar.get_width() / 2, bar.get_height(),
+            label_y = bar.get_height() + max((upper - lower) * 0.02, 0.1)
+            ax.text(bar.get_x() + bar.get_width() / 2, label_y,
                     fmt, ha="center", va="bottom", fontweight="bold", fontsize=10)
 
         ax.set_title(METRIC_LABELS.get(metric, metric))
