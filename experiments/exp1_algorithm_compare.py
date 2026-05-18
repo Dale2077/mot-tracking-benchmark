@@ -135,7 +135,7 @@ def main():
         ),
         "StrongSORT": StrongSORTTracker(
             max_age=30, n_init=3, max_cosine_distance=0.2,
-            ema_alpha=0.8, nsa_kalman=False,
+            ema_alpha=0.9, nsa_kalman=True,
         ),
     }
 
@@ -217,7 +217,8 @@ def main():
                 f"Det conf — SORT: {sort_conf}, DeepSORT: {deep_conf}, "
                 f"ByteTrack: {byte_conf}, StrongSORT: {strong_conf}\n"
             )
-            f.write("max_age — SORT: 1 (paper), DeepSORT: 30, ByteTrack: 30, StrongSORT: 30\n\n")
+            f.write("max_age — SORT: 1 (paper), DeepSORT: 30, ByteTrack: 30, StrongSORT: 30\n")
+            f.write("StrongSORT uses cos=0.2, EMA=0.9, NSA Kalman enabled.\n\n")
             f.write(table + "\n")
         logger.info(f"Summary saved to {summary_file}")
 

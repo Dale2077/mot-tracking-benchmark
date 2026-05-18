@@ -4,7 +4,7 @@ Uses the same per-tracker config as experiments/exp1_algorithm_compare.py:
 - SORT: conf=0.5, max_age=1, iou=0.6
 - DeepSORT: conf=0.95, max_age=30, cos=0.2, cached features from conf_0p95
 - ByteTrack: conf=0.05, high=0.5, low=0.05, max_age=30
-- StrongSORT: conf=0.95, max_age=30, cos=0.2, ema_alpha=0.8, NSA disabled, cached features from conf_0p95
+- StrongSORT: conf=0.95, max_age=30, cos=0.2, ema_alpha=0.9, NSA enabled, cached features from conf_0p95
 """
 
 import os
@@ -82,8 +82,8 @@ def main():
             max_age=30,
             n_init=3,
             max_cosine_distance=0.2,
-            ema_alpha=0.8,
-            nsa_kalman=False,
+            ema_alpha=0.9,
+            nsa_kalman=True,
         ),
     }
 
@@ -127,7 +127,7 @@ def main():
         f.write("Detector: mot17_det\n")
         f.write("Det conf — SORT: 0.5, DeepSORT: 0.95, ByteTrack: 0.05, StrongSORT: 0.95\n")
         f.write("max_age — SORT: 1 (paper), DeepSORT: 30, ByteTrack: 30, StrongSORT: 30\n")
-        f.write("StrongSORT uses cos=0.2, EMA=0.8, NSA disabled in this repo build.\n\n")
+        f.write("StrongSORT uses cos=0.2, EMA=0.9, NSA Kalman enabled.\n\n")
         f.write(table + "\n")
     logger.info(f"Summary saved to {summary_path}")
 

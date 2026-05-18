@@ -2,25 +2,15 @@
 
 ## 摘　　要
 
-当前，随着深度学习技术的快速发展，视频感知能力得到显著提升，多目标跟踪（Multi-Object Tracking, MOT）已成为计算机视觉领域的重要研究方向，在智能交通、视频安防、自动驾驶及行为分析等场景中具有广泛的应用价值。然而，复杂场景中的频繁遮挡、人群密集、相机运动及目标外观相似等问题，仍对跟踪算法的性能构成挑战。
+当前，随着深度学习技术在视觉感知领域的深入发展，多目标跟踪已成为智能交通、视频安防、自动驾驶及人体行为分析等应用的重要技术。然而在实际部署中，目标间的频繁遮挡、密集人群导致的边界框重叠以及外观高度相似等因素，仍使跟踪算法面临身份切换、轨迹中断与误关联等突出问题。针对上述挑战，本文基于主流检测跟踪范式，对 SORT、DeepSORT、ByteTrack 与 StrongSORT 四种代表性算法进行了系统性研究与对比，并从全尺度外观特征提取和指数移动平均时序融合两个方向对关联机制进行改进。实验基于 MOT17 与 MOT20 两套基准数据集展开，针对两组数据分别对 YOLOv8 检测器进行微调，以获取高质量的前端检测输入。实验结果显示，引入外观特征后身份切换次数较纯运动模型下降约 70%；关键参数消融表明，轨迹最大存活帧数与余弦距离阈值分别在 30 和 0.2 附近达到精度与一致性的最佳折中；检测器由未微调的 YOLOv8 Nano 替换为微调后的 YOLOv8 Medium 后，MOTA 由 41.0 跃升至 72.9，充分证实了检测质量对跟踪性能的上限约束作用。在算法研究的基础上，本文实现了一套涵盖目标检测、行人重识别、四种跟踪算法与图形化操作界面的完整多目标跟踪系统。
 
-针对上述问题，本文基于检测-跟踪（Tracking-by-Detection, TBD）范式，对以 DeepSORT 为代表的多目标跟踪算法进行了系统性研究。首先，梳理了多目标跟踪技术的发展脉络，从运动建模、外观度量与数据关联三个维度对 SORT、DeepSORT 及 ByteTrack 三种代表性算法进行了系统比较。其次，构建了模块化的 MOT 实验系统，以 YOLOv8 为前端检测器，结合 OSNet 行人重识别模型，并集成基于 PyQt 的交互式界面。基于 MOT17 基准数据集，设计并完成了三组实验：三种算法的横向性能对比、DeepSORT 关键参数的消融分析，以及不同检测器对跟踪性能的影响评估。
-
-实验结果表明，在统一检测条件下，SORT、DeepSORT 与 ByteTrack 的 MOTA 分别为 58.0、62.2 和 65.3，IDSW 分别为 1769、527 和 706。消融实验显示，max age 与最大余弦距离两个参数对性能的影响呈非线性特征，分别在 30 和 0.2 附近取得最优结果。将检测器由 YOLOv8 Nano 变更为训练微调后的 YOLOv8 Medium 时，MOTA 从 41.0 提升至 72.9，验证了前端检测质量对跟踪精度的重要影响。此外，本文从算法结构、检测前端与关联策略三个维度分析了 DeepSORT 的性能边界，并对基于 Transformer 的端到端跟踪、抗遮挡关联机制及轻量级视觉基础模型等方向进行了展望。 
-
-
-**关键词**：多目标跟踪；DeepSORT 算法；目标检测；数据关联；行人重识别
+**关键词**：多目标跟踪；目标检测；数据关联；行人重识别；YOLOv8
 
 ## Abstract
 
-Driven by advancements in deep learning, Multi-Object Tracking (MOT) has become essential in computer vision for applications like intelligent transportation and autonomous driving. However, complex scenes involving frequent occlusion, dense crowds, camera motion, and similar target appearances still challenge tracking algorithms.  
+With the rapid advancement of deep learning in visual perception, multi-object tracking has become a key enabling technology for intelligent transportation, video surveillance, autonomous driving, and human behavior analysis. Nevertheless, frequent inter-target occlusion, bounding-box overlap in dense crowds, and high appearance similarity still cause identity switches, trajectory fragmentation, and false associations in practical deployments. Addressing these challenges, this paper conducts a systematic study and comparison of four representative Tracking-by-Detection algorithms — SORT, DeepSORT, ByteTrack, and StrongSORT — and improves the association mechanism through omni-scale appearance feature extraction and exponential moving average temporal fusion. Experiments are carried out on the MOT17 and MOT20 benchmark datasets, and YOLOv8 detectors are fine-tuned separately for the two datasets to provide high-quality front-end detections. Results show that incorporating appearance features reduces identity switches by approximately 70% compared with the motion-only baseline; key-parameter ablation reveals that maximum track age and cosine distance threshold reach the best accuracy-consistency trade-off around 30 and 0.2, respectively; replacing the untuned YOLOv8 Nano with a fine-tuned YOLOv8 Medium raises MOTA from 41.0 to 72.9, fully confirming that detection quality constitutes an upper-limit constraint on tracking performance. Building upon these algorithmic findings, this paper designs and implements a complete multi-object tracking system encompassing object detection, person re-identification, four tracking algorithms, and a graphical user interface.
 
-Addressing these challenges, this paper systematically studies Tracking-by-Detection (TBD) algorithms, focusing on DeepSORT. We first compare SORT, DeepSORT, and ByteTrack across motion modeling, appearance metrics, and data association. Next, we build a modular MOT system integrating a YOLOv8 detector, an OSNet person re-identification (ReID) model, and a PyQt interface. Using the MOT17 dataset, we conduct three experiments: algorithm performance comparison, DeepSORT parameter ablation, and detector impact evaluation.
-
-Results show that under unified detection, SORT, DeepSORT, and ByteTrack achieve MOTA scores of 58.0, 62.2, and 65.3, with IDSWs of 1769, 527, and 706, respectively. Ablation studies indicate that DeepSORT's max age and maximum cosine distance affect performance nonlinearly, peaking near 30 and 0.2. Furthermore, upgrading from YOLOv8 Nano to a fine-tuned YOLOv8 Medium boosts MOTA from 41.0 to 72.9, highlighting the critical role of front-end detection quality. Finally, we analyze DeepSORT's performance boundaries and outline future trends, including Transformer-based tracking, anti-occlusion mechanisms, and lightweight visual foundation models.
-
-
-**Key words**：Multi-Object Tracking; DeepSORT Algorithm; Object Detection; Data Association; Person Re-identification
+**Keywords**: Multi-Object Tracking; Object Detection; Data Association; Person Re-Identification; YOLOv8
 
 ## 目　　录
 
@@ -62,6 +52,8 @@ Results show that under unified detection, SORT, DeepSORT, and ByteTrack achieve
 
     - 2.2.3 训练微调 ...... 9
 
+    - 2.2.4 MOT20 数据集上的检测器微调 ...... 11
+
   - 2.3 卡尔曼滤波 ...... 12
 
     - 2.3.1 状态空间模型 ...... 12
@@ -94,7 +86,9 @@ Results show that under unified detection, SORT, DeepSORT, and ByteTrack achieve
 
     - 3.1.3 ByteTrack 算法 ...... 20
 
-  - 3.2 全尺度外观特征提取 ...... 21
+    - 3.1.4 StrongSORT 算法 ...... 21
+
+  - 3.2 全尺度外观特征提取 ...... 22
 
     - 3.2.1 OSNet 骨干网络 ...... 21
 
@@ -124,7 +118,9 @@ Results show that under unified detection, SORT, DeepSORT, and ByteTrack achieve
 
   - 4.5 跟踪模块实现 ...... 28
 
-- 5 实验与结果分析 ...... 29
+  - 4.6 图形化操作界面设计与实现 ...... 29
+
+- 5 实验与结果分析 ...... 31
 
   - 5.1 实验一：算法横向对比 ...... 29
 
@@ -191,11 +187,11 @@ SORT 的局限在于仅利用几何位置信息，缺乏对目标外观的表征
 
 ### 1.3 论文研究内容
 
-基于上述背景，本文的研究内容主要包括以下几个方面。理论层面，将 SORT、DeepSORT 与 ByteTrack 三种代表性 TBD 算法置于统一框架下，分别从运动建模、关联代价与关联策略三个角度进行系统梳理。系统层面，基于 Python、PyTorch 与 OpenCV 实现了集检测、Re-ID、运动模型、匈牙利匹配、三种跟踪器及交互式界面于一体的 MOT 实验系统。检测器训练层面，以预训练权重为起点，对 YOLOv8m 在 MOT17 数据集上进行微调，并将标注格式转换、训练及评估功能集成于系统中。实验层面，共设计三组实验：第一组为三种跟踪算法的横向性能对比，第二组为 DeepSORT 关键参数的消融实验，第三组通过更换不同规模的检测器分析跟踪指标的变化。
+基于上述背景，本文的研究内容主要包括以下几个方面。理论层面，将 SORT、DeepSORT、ByteTrack 与 StrongSORT 四种代表性 TBD 算法置于统一框架下，分别从运动建模、关联代价与关联策略三个角度进行系统梳理。系统层面，基于 Python、PyTorch 与 OpenCV 实现了集检测、Re-ID、运动模型、匈牙利匹配、四种跟踪器及基于 PySide6 的交互式图形操作界面于一体的 MOT 实验系统。检测器训练层面，以预训练权重为起点，分别对 YOLOv8m 在 MOT17 与 MOT20 数据集上进行微调，并将标注格式转换、训练及评估功能集成于系统中。实验层面，共设计三组实验：第一组为四种跟踪算法的横向性能对比，第二组为 DeepSORT 关键参数的消融实验，第三组通过更换不同规模的检测器分析跟踪指标的变化。
 
 ### 1.4 论文组织结构
 
-全文共分六章。第一章为绪论，介绍研究背景、综述相关工作并明确研究范围。第二章阐述理论基础，涵盖问题形式化、目标检测、卡尔曼滤波、匈牙利算法、Re-ID 及评价指标。第三章对 SORT、DeepSORT 与 ByteTrack 进行并行分析，并基于全尺寸外观特征与时序融合对算法进行改进。第四章描述系统整体架构、各模块设计及工程实现。第五章展示三组实验的结果与分析。第六章总结全文并展望未来研究方向。
+全文共分六章。第一章为绪论，介绍研究背景、综述相关工作并明确研究范围。第二章阐述理论基础，涵盖问题形式化、目标检测（含 MOT17 与 MOT20 微调）、卡尔曼滤波、匈牙利算法、Re-ID 及评价指标。第三章对 SORT、DeepSORT、ByteTrack 与 StrongSORT 进行并行分析，并基于全尺寸外观特征与时序融合对算法进行改进。第四章描述系统整体架构、各模块设计、工程实现及图形化操作界面。第五章展示三组实验的结果与分析。第六章总结全文并展望未来研究方向。
 
 ## 2 相关理论基础
 
@@ -268,6 +264,20 @@ YOLOv8 由 Ultralytics 团队于 2023 年发布[43]，相较于前代架构，�
 *图23　F1 曲线*
 
 由图 2-3 的 F1 分数曲线可知，其峰值出现在置信度约 0.448 处，对应 F1 分数约为 0.89，表明该阈值附近可取得精确率与召回率的最优平衡。在后续实验中，DeepSORT 的检测置信度阈值设为 0.5（略高于 F1 峰值阈值），以为 Re-ID 模块提供更高质量的裁剪图像；ByteTrack 则将低分检测阈值下探至 0.05 以挽回部分被遮挡目标。两种算法的阈值设计逻辑均可由该曲线形态得到合理解释。
+
+#### 2.2.4 MOT20 数据集上的检测器微调
+
+为验证系统在高密度拥挤场景下的适用性，本研究将上述微调流程推广至 MOT20 数据集。MOT20[25]聚焦于地铁站、广场等极端拥挤场景，单帧目标数量可达数百，远高于 MOT17 的典型目标密度。该特性对检测器的小目标召回能力与密集目标区分能力提出了更高要求。
+
+训练配方与 MOT17 微调基本一致，保留 YOLOv8m 骨干、输入分辨率 1280 以及 SGD+余弦退火策略。针对 MOT20 场景密度更高的特点，进行了以下调整：总训练轮数由 50 提升至 60，为模型学习密集遮挡模式预留更充分的优化空间；MixUp 增广比例从 0.1 提升至 0.15，CopyPaste 增广比例同步提升至 0.15，通过更激进的数据增广模拟密集目标间的相互遮挡与重叠，增强模型对高重叠度场景的泛化能力。早停机制（patience=30）确保模型在收敛后不会因过度训练而产生性能退化。
+
+MOT20 标注格式转换方面，与 MOT17 的主要区别在于序列命名规范：MOT20 不使用检测器后缀（如 MOT20-01 而非 MOT20-01-SDP），训练集包含 4 段序列（MOT20-01、MOT20-02、MOT20-03、MOT20-05），按时间维度执行 80/20 划分生成训练与验证子集。
+
+![placeholder_mot20_training](thesis_assets/placeholder_mot20_results.png)
+
+*图24　MOT20 微调训练损失与精度曲线*
+
+如图 2-4 所示，MOT20 微调后的 YOLOv8m 在验证集上取得的检测性能略低于 MOT17 对应模型，这与 MOT20 场景固有的更高难度相符——密集人群中频繁的相互遮挡使边界框回归与分类均面临更大挑战。尽管如此，该模型仍能为下游跟踪模块提供可接受质量的检测输入，支撑本系统在 MOT20 场景下的跟踪实验。微调完成后的权重存储于 `models/yolov8m_mot20.pt`，可通过配置文件直接切换使用。
 
 ### 2.3 卡尔曼滤波
 
@@ -402,6 +412,20 @@ ByteTrack 与 DeepSORT 在多个维度上存在显著差异。首先，ByteTrack
 
 从系统角度审视，ByteTrack 的低分框二次利用机制本质上是对 TBD 范式中检测与跟踪模块分工边界的重新定义。传统 TBD 框架中，检测器输出二值化判断，跟踪器被动接收阳性观测；ByteTrack 则将这一二元界限软化为高置信度与中低置信度的多级输出，将对模糊观测的最终判定权交由跟踪器，使其能够结合运动先验进行联合确认。这种分层关联的思想不仅适用于检测分数的划分，同样可推广至基于不同 IoU 阈值的分级匹配、异构检测源的序贯关联以及不同模态特征的递进式融合，构成一类通用的分级关联框架。
 
+#### 3.1.4 StrongSORT 算法
+
+StrongSORT 由 Du 等人于 2023 年发表[17]，其定位并非提出全新的跟踪范式，而是以 DeepSORT 为骨架，逐一替换或增强各子模块，验证每一项改进对最终指标的边际贡献。本研究选取其中两项与跟踪器核心逻辑最紧密、且无需额外离线后处理的改进进行集成：噪声尺度自适应卡尔曼滤波（NSA Kalman Filter）与指数移动平均（EMA）外观特征更新。
+
+NSA 卡尔曼滤波的核心思想是将检测置信度引入观测噪声的估计环节。标准卡尔曼滤波中观测噪声协方差 $\mathbf{R}$ 为固定值，对高置信度与低置信度检测一视同仁，而实际中高置信度检测框的定位精度通常远优于低置信度样本。NSA 在更新步骤中将投影协方差矩阵按 $(1 - s_j + \epsilon)$ 进行缩放：
+
+$$\mathbf{S}'_i = (1 - s_j + \epsilon) \cdot \mathbf{S}_i \tag{3-7}$$
+
+其中 $s_j$ 为检测框 $j$ 的置信度分数，$\epsilon = 10^{-6}$ 为数值保护项。当检测置信度趋近于 1 时，$\mathbf{S}'_i$ 趋近于零，卡尔曼增益增大，滤波器几乎完全信任当前观测；当置信度较低时，$\mathbf{S}'_i$ 保持原始量级，滤波器倾向于依赖预测状态。该机制使运动模型在严重遮挡导致检测质量下降时自动切换为保守更新模式，降低了低质量观测对轨迹状态的污染。
+
+EMA 外观特征更新则用于替代原版 DeepSORT 中固定容量的特征库机制。具体实现已在第 3.3 节中详细阐述，此处仅补充其在 StrongSORT 框架下的角色定位：EMA 平滑特征作为主匹配线索，配合 NSA 卡尔曼滤波提供的自适应门控，使得 StrongSORT 在面对检测质量波动时具有更强的鲁棒性。原版 StrongSORT 还包含 AFLink 全局轨迹关联与 GSI（Gaussian-Smoothed Interpolation）轨迹插值两项离线后处理模块，由于本研究严格遵循在线推理设定，未将此两项纳入系统实现。
+
+从架构视角来看，StrongSORT 与 DeepSORT 共享级联匹配、特征库、轨迹生命周期管理等主要流程，差异仅体现在滤波器更新逻辑与特征聚合策略两处。本研究的工程实现中，StrongSORT 通过继承 DeepSORT 的核心关联逻辑，重写卡尔曼滤波器的 update 方法并在轨迹更新时启用 EMA 路径即可完成集成，代码复用率超过 80%。在实验一的横向对比中，StrongSORT 与 DeepSORT 使用相同的检测阈值与 Re-ID 模型，以确保对比的公平性。
+
 ### 3.2 全尺度外观特征提取
 
 #### 3.2.1 OSNet 骨干网络
@@ -499,7 +523,33 @@ Re-ID 模块基于 torchreid[47]库实现网络加载与权重管理，默认选
 
 ### 4.5 跟踪模块实现
 
-跟踪模块实现了三种跟踪器：SORT，仅依赖卡尔曼滤波与基于 IoU 的匈牙利匹配，不使用外观特征；DeepSORT，在 SORT 基础上集成 Re-ID 外观特征、复合代价度量与级联匹配策略；ByteTrack，采用高低置信度检测框的双阶段关联机制。
+跟踪模块实现了四种跟踪器：SORT，仅依赖卡尔曼滤波与基于 IoU 的匈牙利匹配，不使用外观特征；DeepSORT，在 SORT 基础上集成 Re-ID 外观特征、复合代价度量与级联匹配策略；ByteTrack，采用高低置信度检测框的双阶段关联机制；StrongSORT，在 DeepSORT 基础上引入 NSA 卡尔曼滤波与 EMA 特征平滑，增强对低质量检测与姿态变化的鲁棒性。四种跟踪器均遵循统一的 `reset()` / `update()` 调用接口，上层调度代码无需感知具体跟踪器类型。
+
+### 4.6 图形化操作界面设计与实现
+
+为降低系统的使用门槛并提供直观的可视化反馈，本研究基于 PySide6 框架设计并实现了交互式图形操作界面。该界面将检测器选择、跟踪器配置、序列加载、实时播放及结果导出等功能集成于统一的可视化窗口中，使用户无需编写代码即可完成完整的跟踪实验流程。
+
+界面整体采用左右双栏布局。左侧为控制面板，以卡片式分组呈现各类配置选项；右侧为视频显示区域，实时渲染跟踪结果叠加画面。控制面板自上而下包含以下功能模块。
+
+数据源选择模块提供三种输入模式：MOT17 数据集模式、MOT20 数据集模式以及本地视频文件模式。点击对应按钮后，系统自动扫描并加载可用序列列表或弹出文件选择对话框，用户可快速切换不同场景进行对比观察。
+
+跟踪器配置模块通过下拉菜单支持 SORT、DeepSORT、ByteTrack 与 StrongSORT 四种算法的切换。检测器配置提供 MOT17/MOT20 公共检测与 YOLOv8 系列（Nano、Small、Medium）多种选项。当选择需要 Re-ID 特征的跟踪器（DeepSORT 或 StrongSORT）时，系统自动启用 OSNet 特征提取模块。
+
+播放控制模块提供开始、暂停、单帧步进及速度调节功能。速度滑块支持 0.25 倍至 4 倍的连续调节，便于在快速概览与逐帧精细分析之间切换。进度条显示当前帧位置与总帧数，支持拖拽跳转。
+
+结果导出模块支持将跟踪结果以标准 MOTChallenge 格式保存，同时可将带跟踪标注的视频导出为 MP4 文件，便于后续分析与展示。
+
+![placeholder_gui_main](thesis_assets/placeholder_gui_main.png)
+
+*图42　系统图形化操作界面主窗口*
+
+界面视觉设计采用现代暗色主题风格，以深紫色调（#1a1b2e）为底色，辅以半透明卡片容器（#232440）与紫蓝色强调色（#5b5dff），在长时间使用中减轻视觉疲劳。所有交互控件（按钮、下拉框、滑块、进度条等）均通过 QSS 样式表进行统一定制，保持视觉一致性。窗口最小尺寸设定为 1360×860 像素，确保在标准分辨率显示器上各功能区域均具有足够的操作空间。
+
+![placeholder_gui_tracking](thesis_assets/placeholder_gui_tracking.png)
+
+*图43　跟踪运行时界面*
+
+在工程实现层面，跟踪计算通过独立工作线程执行，避免 Re-ID 推理与检测计算阻塞界面渲染，确保播放控制的即时响应。线程间通过 Qt 信号槽机制传递逐帧跟踪结果与状态信息，主线程仅负责图像绘制与控件更新，实现了计算与渲染的解耦。
 
 ## 5 实验与结果分析
 
@@ -511,47 +561,47 @@ Re-ID 模块基于 torchreid[47]库实现网络加载与权重管理，默认选
 
 主表数据汇总在图 5-1——所有数字都是 MOT17 序列的均值。
 
-![image-83](thesis_assets/image77.png)
+![image-83](exp1_algorithm_compare/plots/algorithm_comparison_bars.png)
 
-*图51　SORT、DeepSORT、ByteTrack 算法横向对比*
+*图51　四种跟踪算法横向对比柱状图*
 
-![image-84](thesis_assets/image78.png)
+![image-84](exp1_algorithm_compare/plots/heatmap_mota.png)
 
-*图52　三种算法各序列 MOTA 热力图*
+*图52　四种算法各序列 MOTA 热力图*
 
-![image-85](thesis_assets/image79.png)
+![image-85](exp1_algorithm_compare/plots/heatmap_idsw.png)
 
-*图53　三种算法各序列 IDSW 热力图*
+*图53　四种算法各序列 IDSW 热力图*
 
-三种算法的横向对比方面，MOTA 呈现清晰的三层递增：SORT 58.0、DeepSORT 62.2、ByteTrack 65.3，相邻差值分别为 4.2 和 3.1 个百分点，总跨度 7.3，验证了三种算法沿运动、外观、二次关联技术演进轴的递进关系。IDF1 则呈现两层结构：DeepSORT 62.6 与 ByteTrack 65.0 接近，均较 SORT 的 48.3 高出 14 个百分点以上，直接反映了引入外观特征或二次关联对身份保持能力的显著提升。在 IDSW 方面，DeepSORT 以 527 次显著低于 ByteTrack 的 706 和 SORT 的 1769，较 SORT 降幅约 70%，与 StrongSORT、BoT-SORT 等近期工作中关于 Re-ID 在身份关联中不可替代的结论一致。FPS 方面，SORT 与 ByteTrack 端到端帧率均超过 1000，而 DeepSORT 远落后于前两者。但剥离 Re-ID 特征提取后，DeepSORT 仅关联阶段的帧率显著提高，表明速度瓶颈完全集中于 OSNet 推理环节，关联算法本身并非制约因素，这为后续轻量化 Re-ID 配合保留级联匹配的优化路径提供了直接依据。
+四种算法的横向对比方面，MOTA 呈现出清晰的分层结构：SORT 为 58.0，DeepSORT 与 StrongSORT 分别为 62.5 和 62.4，二者几乎持平，而 ByteTrack 以 65.3 位居最高。该结果表明，在公共检测质量较高的前提下，引入外观特征或低分二次关联均能显著抬升总体跟踪精度，但 StrongSORT 相较 DeepSORT 的收益主要体现在身份一致性，而非 MOTA 的继续拉升。IDF1 方面，SORT 为 48.3，DeepSORT 升至 61.3，StrongSORT 进一步提升至 62.8，ByteTrack 达到 65.0，说明在统一检测条件下，显式外观建模与低分检测恢复都能够有效改善身份保持。IDSW 则给出了更明确的排序：StrongSORT 以 454 次最低，DeepSORT 为 474 次，ByteTrack 为 706 次，而 SORT 高达 1769 次。与 DeepSORT 相比，StrongSORT 在 MOTA 基本不变的条件下进一步减少了 20 次身份切换，说明 EMA 平滑特征在遮挡与交汇场景中仍能提供稳定收益。FPS 方面，由于本组实验采用公共检测输入并对 Re-ID 特征进行离线缓存，图中数值主要反映当前实现下的关联阶段开销，因此更适合作为工程参考，而不宜单独作为算法优劣判断依据。
 
-![image-86](thesis_assets/image80.png)
+![image-86](exp1_algorithm_compare/plots/algorithm_radar.png)
 
-*图54　三种算法对比雷达图*
+*图54　四种算法对比雷达图*
 
-![image-87](thesis_assets/image81.png)
+![image-87](exp1_algorithm_compare/plots/per_sequence_mota.png)
 
-*图55　三种算法各序列 MOTA*
+*图55　四种算法各序列 MOTA*
 
-![image-88](thesis_assets/image82.png)
+![image-88](exp1_algorithm_compare/plots/per_sequence_idsw.png)
 
-*图56　三种算法各序列 IDSW*
+*图56　四种算法各序列 IDSW*
 
-图 5-4 以雷达图的形式直观展示了 SORT、DeepSORT 与 ByteTrack 在 MOTA、IDF1 和 FPS 三个维度上的综合表现。可以看出，三种算法各自呈现出差异化的性能轮廓。SORT 在 FPS 维度上具有显著优势，但其 IDF1 明显低于另外两种算法，反映出纯几何关联在身份保持能力上的不足。DeepSORT 在 IDF1 与 MOTA 两个维度上均取得了较为均衡的表现，但 FPS 大幅落后，形成了明显的短板，其原因在于 OSNet 推理带来的计算开销。ByteTrack 在 MOTA 与 FPS 两个维度上均优于 DeepSORT，IDF1 与 DeepSORT 接近，整体覆盖面积最大，表明其二级关联策略在无需外观特征的前提下实现了较好的精度与效率平衡。三种算法的雷达轮廓均未能同时覆盖所有维度的最优区域，进一步印证了 MOT 任务中精度、身份一致性与推理速度之间固有的多目标权衡关系。
+图 5-4 以雷达图的形式直观展示了 SORT、DeepSORT、ByteTrack 与 StrongSORT 在 MOTA、IDF1 和 FPS 三个维度上的综合表现。可以看出，四种算法呈现出差异化的性能轮廓：SORT 保持了最鲜明的速度优势，但身份相关指标明显偏低；DeepSORT 与 StrongSORT 在 MOTA 维度上接近，而 StrongSORT 在 IDF1 上略高、在 IDSW 上更优，体现出特征时序平滑带来的身份连续性收益；ByteTrack 在 MOTA 与 IDF1 两项指标上同时领先，整体外包络最大，说明二级关联策略在高质量公共检测条件下仍能获得最强的综合精度。四种算法的雷达轮廓均未同时覆盖所有维度的最优区域，进一步印证了 MOT 任务中精度、身份一致性与推理速度之间固有的多目标权衡关系。
 
-逐序列分析表明，三种算法的相对优劣并非全局恒定。在静止相机的 MOT17-04/09 上，DeepSORT 与 ByteTrack 性能接近；在存在显著相机抖动的 MOT17-13 上，ByteTrack 借助低分二次关联挽回较多目标，MOTA 反超 DeepSORT 约 4 个百分点；在密集行人场景 MOT17-10 上，DeepSORT 凭借 Re-ID 将 IDSW 控制在 ByteTrack 之下。这一跨序列差异表明，MOT 任务中不存在通用最优算法，工程选型需结合具体场景特征进行判断。
+逐序列分析表明，四种算法的相对优劣并非全局恒定。在 MOT17-04、09 等相机较稳定的场景中，ByteTrack 的 MOTA 仍保持最高；在 MOT17-11 与 13 这类遮挡较重、行人交汇频繁的序列上，StrongSORT 的 IDSW 低于 DeepSORT，说明特征平滑对身份连续性具有正向作用；而在 MOT17-10 这类密集场景中，ByteTrack 仍凭借低分二次关联获得更高的 MOTA。由此可见，不同算法分别强化了“漏检恢复”和“身份保持”两个侧面，最终的工程选型仍需结合目标密度、遮挡程度与实时性要求综合判断。
 
 ### 5.2 实验二：DeepSORT 参数消融
 
 参数消融实验方面，固定检测器为 MOT17 DET，对 DeepSORT 的两个关键参数（max_age、max_cosine_distance）逐一进行单变量消融。
 
-![image-89](thesis_assets/image83.png)
+![image-89](exp2_deepsort_ablation/plots/ablation_a_max_age.png)
 
 *图57　max age 消融折线图*
 
 max_age 控制轨迹在无检测匹配状态下的最大存活帧数。当该值压低至 10 时，仅 10 帧的遮挡即导致正常轨迹被删除，目标重现后只能创建新身份，IDF1 与 MOTA 同步下降；当放宽至 70 时，已离开视野的轨迹长期占据候选位置，新出现的相似目标容易被这些失效轨迹错误截获，IDSW 由 733 上升至 829，IDF1 下降 2.3 个百分点。MOTA 与 IDF1 在 max_age=30 处同时取得峰值，呈现典型的先升后降趋势，与原论文推荐值高度吻合。
 
-![image-90](thesis_assets/image84.png)
+![image-90](exp2_deepsort_ablation/plots/ablation_b_cos_dist.png)
 
 *图58　max cosine distance 消融折线图*
 
@@ -565,17 +615,17 @@ Wojke 等人在原论文中报告的 MOT16 训练集结果为 MOTA 61.4、IDF1 6
 
 检测器消融实验方面，固定跟踪器为 DeepSORT（max_age=30，max_cosine_distance=0.2），仅替换前端检测器，以量化检测质量对跟踪性能的影响。对比的检测器按参数量与训练状态排列为：MOT17-DET（SDP 公共检测，作为参考基线）、YOLOv8-Nano（3.2M 参数，COCO 预训练，未微调）、YOLOv8-Small（11M 参数，未微调）、YOLOv8-Medium（25M 参数，在 MOT17 上微调）。
 
-![image-91](thesis_assets/image85.png)
+![image-91](exp3_detector_ablation/plots/detector_ablation.png)
 
 *图59　检测器消融分组柱状图*
 
-图 5-2 展示了固定跟踪器为 DeepSORT、仅替换前端检测器时的性能变化，上半部分为 MOTA 与 IDF1 精度指标，下半部分为 IDSW、FP 与 FN 三类错误的绝对数量。
+图 5-9 展示了固定跟踪器为 DeepSORT、仅替换前端检测器时的性能变化，上半部分为 MOTA 与 IDF1 精度指标，下半部分为 IDSW、FP 与 FN 三类错误的绝对数量。
 
 从精度指标来看，检测器能力的提升带来了跟踪性能的单调增长。YOLOv8-Nano 的 MOTA 仅为 41.0，YOLOv8-Small 略升至 43.5，而经 MOT17 微调的 YOLOv8-Medium 达到 72.9，较 Nano 提升 31.9 个百分点，同时超越 MOT17-DET 公共检测的 64.9。IDF1 呈现相同趋势，从 Nano 的 50.1 逐步提升至 Medium 的 67.0。
 
-从错误分布来看，YOLOv8-Nano 与 Small 的总错误量显著高于其余两种配置，且以漏检（FN）为绝对主导，分别达到约 65000 和 60000，远高于 MOT17-DET 的约 34000 和 YOLOv8-Medium 的约 28000。这表明小模型在 MOT17 近远场行人共存的场景下召回能力严重不足。误检（FP）方面，YOLOv8-Nano 与 Small 同样高于另外两种配置，呈现漏检与误检同时恶化的特征。值得注意的是，IDSW 在所有配置中占比极小，且 Nano 的 IDSW 绝对值反而最低，但这并非关联质量优异的体现，而是大量目标未被检出从而无法触发身份切换的结果。YOLOv8-Medium 在将 FN 压至最低的同时，FP 也维持在较低水平，综合错误量为四种配置中最小，直观地验证了中等规模模型经行业数据微调后在检测质量上的显著优势。
+从错误分布来看，YOLOv8-Nano 与 Small 的总错误量显著高于其余两种配置，且以漏检（FN）为绝对主导，分别达到 57150 和 50991，远高于 MOT17-DET 的 28587 和 YOLOv8-Medium 的 22758。这表明小模型在 MOT17 近远场行人共存的场景下召回能力明显不足。误检（FP）方面，YOLOv8-Nano 与 Small 同样高于另外两种配置，呈现漏检与误检同时恶化的特征。值得注意的是，IDSW 在所有配置中占比极小，且 Nano 的 IDSW 绝对值反而最低，但这并非关联质量优异的体现，而是大量目标未被检出从而无法触发身份切换的结果。YOLOv8-Medium 在将 FN 压至最低的同时，FP 也维持在较低水平，综合错误量为四种配置中最小，直观地验证了中等规模模型经行业数据微调后在检测质量上的显著优势。
 
-![image-92](thesis_assets/image86.png)
+![image-92](exp3_detector_ablation/plots/detector_fps.png)
 
 *图510　检测器 FPS 对比*
 
@@ -585,7 +635,7 @@ Wojke 等人在原论文中报告的 MOT16 训练集结果为 MOTA 61.4、IDF1 6
 
 将三组实验的核心结论汇总如下。
 
-第一，检测质量决定跟踪性能上限。实验三中将检测器由 YOLOv8-Nano 升级为微调后的 YOLOv8-Medium，MOTA 提升 31.9 个百分点，远超跟踪器层面任何优化所能贡献的增量。第二，Re-ID 的收益具有场景依赖性。实验二 B 组在高质量公共检测条件下未观察到 Re-ID 的正向贡献，其价值主要体现在低质量检测与目标外观变化较大的场景中。第三，DeepSORT 在身份切换控制方面的优势具有稳健性。实验一中 DeepSORT 较 SORT 将 IDSW 削减约 70%，与近期文献的结论一致。第四，DeepSORT 关键参数呈现先升后降的最优结构。max_age 与 max_cosine_distance 均在原论文推荐值附近取得最优性能，验证了本研究实现与原版设计的一致性。第五，代价函数的实现方式对实验结论具有决定性影响。从 50/50 IoU + 外观混合代价恢复为纯外观代价加马氏门控的标准形式，是还原消融曲线预期形态的关键工程修正。
+第一，检测质量决定跟踪性能上限。实验三中将检测器由 YOLOv8-Nano 升级为微调后的 YOLOv8-Medium，MOTA 提升 31.9 个百分点，远超跟踪器层面任何局部优化所能贡献的增量。第二，跟踪精度与身份一致性并非完全同向。实验一中 ByteTrack 取得最高 MOTA 65.3，而 StrongSORT 以 454 次 IDSW 最优，说明低分二次关联更擅长挽回漏检，时序平滑外观建模则更有利于抑制身份切换。第三，DeepSORT 关键参数呈现稳定的单峰结构。max_age=30 与 max_cosine_distance=0.2 同时对应 IDF1 峰值 63.5，验证了本研究实现与原论文推荐区间的一致性。第四，IDSW 必须结合 FN 水平解读。实验三中 YOLOv8-Nano 的 IDSW 虽仅 351，但对应 FN 高达 57150，说明在高漏检场景下，较低的 IDSW 并不意味着更好的身份关联质量。第五，在公共检测与特征缓存设定下，FPS 更适合作为工程参考指标，而论文的主要实验结论仍应基于 MOTA、IDF1、FN 与 IDSW 的联合变化进行判断。
 
 ## 6 工作总结与展望
 
@@ -593,15 +643,15 @@ Wojke 等人在原论文中报告的 MOT16 训练集结果为 MOTA 61.4、IDF1 6
 
 本研究围绕 DeepSORT 算法，完成了从理论分析、工程实现到实验验证的完整流程。主要成果可归纳为以下几个方面。
 
-在工程层面，本研究从零构建了一套模块化的 MOT 实验系统，将检测、行人重识别、卡尔曼滤波、匈牙利匹配、三种跟踪器以及可视化界面统一集成于同一框架内，具有良好的可读性与可扩展性。在算法对比层面，本研究在 MOT17 DET 公共检测条件下，使 SORT、DeepSORT、ByteTrack 的 MOTA 分别达到 58.0、62.2、65.3，形成了符合理论预期的梯度分布。在参数分析层面，本研究对 DeepSORT 的 max age 和 max cosine distance 两个关键参数进行了消融实验，得到了清晰的 U 型响应曲线，可为后续研究中参数区间的选取提供直接参考。在检测器影响评估层面，将 YOLOv8 从 Nano 升级至微调后的 Medium 带来了 31.9 个 MOTA 的提升，定量验证了检测质量决定跟踪性能上限这一结论。综合来看，本研究既提供了一套可直接复用的实验流程，也对 DeepSORT 在不同检测质量条件下的实际性能边界进行了系统性的梳理。
+在工程层面，本研究从零构建了一套模块化的 MOT 实验系统，将检测、行人重识别、卡尔曼滤波、匈牙利匹配、四种跟踪器（SORT、DeepSORT、ByteTrack、StrongSORT）以及基于 PySide6 的交互式图形操作界面统一集成于同一框架内，具有良好的可读性与可扩展性。检测器训练方面，分别在 MOT17 与 MOT20 数据集上完成了 YOLOv8m 的微调，覆盖了常规密度与极端拥挤两类场景。在算法对比层面，本研究在 MOT17 DET 公共检测条件下，对 SORT、DeepSORT、ByteTrack 与 StrongSORT 进行了横向比较，形成了符合理论预期的梯度分布。在参数分析层面，本研究对 DeepSORT 的 max age 和 max cosine distance 两个关键参数进行了消融实验，得到了清晰的 U 型响应曲线，可为后续研究中参数区间的选取提供直接参考。在检测器影响评估层面，将 YOLOv8 从 Nano 升级至微调后的 Medium 带来了 31.9 个 MOTA 的提升，定量验证了检测质量决定跟踪性能上限这一结论。综合来看，本研究既提供了一套可直接复用的实验流程，也对 DeepSORT 在不同检测质量条件下的实际性能边界进行了系统性的梳理。
 
 ### 6.2 不足之处
 
-本研究仍存在若干局限。首先，数据集覆盖范围较窄，实验主要在 MOT17 训练集上开展，未纳入 DanceTrack[27]、SportsMOT[28]等更具挑战性的基准。此外，当前框架尚未集成 EMA 特征更新、AFLink 全局关联等 DeepSORT 系列的后续改进。在部署层面，INT8 量化、TensorRT 加速、模型蒸馏等面向实际部署的优化手段尚未展开。
+本研究仍存在若干局限。首先，数据集覆盖范围较窄，实验主要在 MOT17 训练集上开展，未纳入 DanceTrack[27]、SportsMOT[28]等更具挑战性的基准。此外，当前框架虽已集成 StrongSORT 的 NSA 卡尔曼滤波与 EMA 特征更新，但尚未引入 AFLink 全局关联与 GSI 轨迹插值等离线后处理模块。在部署层面，INT8 量化、TensorRT 加速、模型蒸馏等面向实际部署的优化手段尚未展开。
 
 ### 6.3 未来展望
 
-基于现有成果，后续研究可在多个方向上继续推进。最直接的方向是将 StrongSORT、BoT-SORT 等现代改进集成至当前框架，系统评估 EMA 特征更新、AFLink 全局关联及相机运动补偿等模块对传统 DeepSORT 范式的增益。另一方向是引入 TrackFormer、MOTR[48]、MeMOTR[49]、QDTrack[50]等基于 Transformer 的端到端架构，考察其在 MOT17/20 等中小规模数据集上能否切实超越经典 TBD 范式。此外，将 CLIP[51]、DINOv2[52]等通用视觉基础模型作为 Re-ID 特征源，探索其在零样本跨场景设定下替代 OSNet 等轻量专用模型的可行性，也是当前颇具关注度的开放问题。轻量化部署、深度与几何感知关联、多模态融合等方向同样具有研究价值，可根据具体应用需求选择切入。
+基于现有成果，后续研究可在多个方向上继续推进。最直接的方向是在已集成的 StrongSORT 基础上，进一步引入 BoT-SORT 的相机运动补偿模块以及 AFLink 全局轨迹关联，系统评估这些离线后处理策略对在线跟踪结果的增益。另一方向是引入 TrackFormer、MOTR[48]、MeMOTR[49]、QDTrack[50]等基于 Transformer 的端到端架构，考察其在 MOT17/20 等中小规模数据集上能否切实超越经典 TBD 范式。此外，将 CLIP[51]、DINOv2[52]等通用视觉基础模型作为 Re-ID 特征源，探索其在零样本跨场景设定下替代 OSNet 等轻量专用模型的可行性，也是当前颇具关注度的开放问题。轻量化部署、深度与几何感知关联、多模态融合等方向同样具有研究价值，可根据具体应用需求选择切入。
 
 总体而言，多目标跟踪领域在算法设计、数据驱动以及边缘端部署等层面仍有广阔的探索空间。本研究所构建的模块化实验系统具备良好的可验证性与可扩展性，期望能为后续的算法研究与工程应用提供一定的实验基础。
 

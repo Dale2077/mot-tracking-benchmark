@@ -70,6 +70,35 @@ def _save_fig(fig, output_path: str):
     logger.info(f"Saved chart: {output_path}")
 
 
+def _set_focused_yaxis(ax, metric: str, values: List[float]):
+    """Use readable axis limits without hard-coding experiment results."""
+    values = [float(v) for v in values if v is not None]
+    if not values:
+        return
+
+    min_val = min(values)
+    max_val = max(values)
+    span = max_val - min_val
+
+    if metric in ("MOTA", "MOTP", "IDF1"):
+        margin = max(span * 0.2, 2.0)
+        lower = max(0.0, min_val - margin)
+        upper = min(100.0, max_val + margin)
+        if upper - lower < 10.0:
+            center = (upper + lower) / 2
+            lower = max(0.0, center - 5.0)
+            upper = min(100.0, center + 5.0)
+        ax.set_ylim(lower, upper)
+        tick_step = 5 if upper - lower <= 35 else 10
+        ax.yaxis.set_major_locator(ticker.MultipleLocator(tick_step))
+    else:
+        lower = 0.0 if min_val >= 0 else min_val - max(abs(span) * 0.1, 1.0)
+        upper_margin = max((max_val - lower) * 0.12, 1.0)
+        ax.set_ylim(lower, max_val + upper_margin)
+
+    ax.grid(axis="y", linestyle="--", alpha=0.3)
+
+
 # =====================================================================
 #  Experiment 1: Algorithm Comparison Charts
 # =====================================================================
@@ -102,28 +131,10 @@ def plot_algorithm_comparison_bars(
     for ax, metric in zip(axes, metrics):
         values = [results[t].get(metric, 0) for t in trackers]
         colors = [TRACKER_COLORS.get(t, "#999999") for t in trackers]
-        min_val = min(values)
-        max_val = max(values)
-        span = max_val - min_val
 
         bars = ax.bar(trackers, values, color=colors, width=0.6, edgecolor="white", linewidth=0.8)
-
-        if span <= 1e-12:
-            lower = min_val - 1.0
-            upper = max_val + 1.0
-        else:
-            margin = max(span * 0.15, 0.5 if metric in ("MOTA", "IDF1") else span * 0.05)
-            lower = min_val - margin
-            upper = max_val + margin
-            if metric in ("MOTA", "IDF1"):
-                lower = max(0.0, lower)
-                upper = min(100.0, upper)
-            elif metric in ("FPS", "IDSW", "FP", "FN", "ML"):
-                lower = max(0.0, lower)
-
-        ax.set_ylim(lower, upper)
-        ax.set_yticks(np.linspace(lower, upper, 5))
-        ax.grid(axis="y", linestyle="--", alpha=0.3)
+        _set_focused_yaxis(ax, metric, values)
+        lower, upper = ax.get_ylim()
 
         # Value labels on bars
         for bar, val in zip(bars, values):
@@ -247,12 +258,14 @@ def plot_per_sequence_comparison(
 
     x = np.arange(len(sequences))
     width = 0.8 / len(trackers)
+    metric_values = []
 
     fig, ax = plt.subplots(figsize=(max(10, len(sequences) * 1.5), 6))
 
     for i, tracker in enumerate(trackers):
         seq_map = {r["sequence"]: r.get(metric, 0) for r in all_results[tracker]}
         values = [seq_map.get(s, 0) for s in sequences]
+        metric_values.extend(values)
         color = TRACKER_COLORS.get(tracker, "#999999")
         ax.bar(x + i * width - 0.4 + width / 2, values,
                width=width, label=tracker, color=color, edgecolor="white", linewidth=0.5)
@@ -262,6 +275,7 @@ def plot_per_sequence_comparison(
     ax.set_ylabel(METRIC_LABELS.get(metric, metric))
     ax.set_title(f"Per-Sequence {metric}", fontsize=14, fontweight="bold")
     ax.legend()
+    _set_focused_yaxis(ax, metric, metric_values)
     plt.tight_layout()
     _save_fig(fig, os.path.join(output_dir, f"per_sequence_{metric.lower()}.png"))
 

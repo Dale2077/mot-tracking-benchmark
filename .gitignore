@@ -3,6 +3,13 @@ __pycache__/
 *.py[cod]
 *$py.class
 
+# Python tooling caches
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
 # Environments
 .env
 .venv
@@ -23,14 +30,19 @@ Thumbs.db
 data/MOT17/train/*/img1/
 data/MOT17/test/*/img1/
 data/MOT17_yolo/
-data/MOT20
+data/MOT20/
+data/MOT20_yolo/
 
 # YOLO training runs
 runs/
 
-# Model weights
+# Model weights / exports
 models/*.pt
 models/*.pth
+models/*.onnx
+models/*.engine
+models/*.torchscript
+models/*.safetensors
 !models/.gitkeep
 
 # Outputs
@@ -41,9 +53,12 @@ outputs/logs/
 outputs/_reid_cache/
 outputs/_tmp_*
 outputs/tmp/
-outputs/毕业论文.docx
+outputs/*.docx
+outputs/*.pdf
+outputs/paste.txt
 outputs/thesis_assets/
 outputs/defense-slides/
+outputs/paper/
 
 # Local rerun diagnostics
 logs/

@@ -656,11 +656,8 @@ class MainWindow(QMainWindow):
         self.image_label.setText(
             "<div style='color: #4a4b6c; font-size: 16px; text-align: center;'>"
             "<br><br><br><br>"
-            "<p style='font-size: 42px;'>🎯</p>"
-            "<p style='font-weight: bold; font-size: 18px;'>Multi-Object Tracking</p>"
-            "<p style='font-size: 13px; color: #6c6d8c;'>"
-            "选择数据集与跟踪器，点击「开始跟踪」<br>"
-            "Select a dataset and tracker, then click Start</p>"
+
+            "选择一个视频, 点击开始跟踪</p>"
             "</div>"
         )
 
@@ -821,7 +818,6 @@ class MainWindow(QMainWindow):
         self.image_label.setText(
             "<div style='color: #4a4b6c; font-size: 16px; text-align: center;'>"
             "<br><br><br><br>"
-            "<p style='font-size: 42px;'>🎯</p>"
             "<p style='font-weight: bold; font-size: 18px;'>已重置</p>"
             "</div>"
         )
